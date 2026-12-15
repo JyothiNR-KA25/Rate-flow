@@ -1,0 +1,154 @@
+# RateFlow Architecture
+
+## System boundaries
+
+RateFlow is one Kotlin Multiplatform application with shared business logic and Compose UI. Android and Windows each use an independent local SQLite database. No network, backend, synchronization, remote access, AI, telemetry, or analytics component exists.
+
+```mermaid
+flowchart LR
+    UI[Compose presentation] --> Store[StateFlow application store]
+    Store --> Workflow[Processing workflow]
+    Workflow --> Parser[Parser and transaction identifier]
+    Workflow --> Validator[Validation engine]
+    Workflow --> Calculator[Calculation strategy]
+    Workflow --> Template[Template engine]
+    Workflow --> Policy[Approval and sending policies]
+    Workflow --> Repo[Repository interface]
+    Repo --> SQL[SQLDelight database]
+    Store --> Platform[Platform capability interface]
+    Platform --> Android[Android listener and intents]
+    Platform --> Windows[Windows unsupported-capability adapter]
+```
+
+## Layer responsibilities
+
+### Presentation
+
+- Immutable `RateFlowUiState`
+- StateFlow-based `RateFlowStore`
+- Responsive shared Compose screens and navigation
+- Desktop sidebar/master-detail and mobile bottom navigation/list-detail patterns
+- No direct SQL, notification, or intent calls
+
+### Application and workflow
+
+- Coordinates source verification, allowlisting, normalization, duplicate checks, parsing, validation, calculation, generation, persistence, and queue creation
+- Stops on unsupported, ambiguous, duplicate, incomplete, or unconfigured input
+- Keeps production processing disabled behind an explicit flag
+
+### Domain
+
+- `FixedDecimal` fixed-point arithmetic with explicit half-up rounding
+- Replaceable parser, transaction identifier, validator, calculator, and template interfaces
+- Explicit approval state machine
+- Sending eligibility policy blocks demonstrations, unapproved records, invalid records, blanks, and original-message equality
+- No Android, desktop, Compose, or database dependencies
+
+### Data
+
+- Repository interface isolates SQLDelight
+- Transactions persist the complete processing record consistently
+- Raw notification content defaults to `NULL`
+- Notification fingerprints have a unique constraint
+- Retention cleanup deletes old notification roots and cascades dependent records
+
+### Platform
+
+- Android owns notification permission/status, listener connection state, MessagingStyle extraction, Android SQLite driver, and WhatsApp intents
+- Windows owns JDBC SQLite and reports notification/WhatsApp operations as unsupported
+
+## Processing workflow
+
+```mermaid
+flowchart TD
+    A[Notification or manual demonstration input] --> B{Supported source?}
+    B -- No --> X[Ignored with reason]
+    B -- Yes --> C{Explicitly monitored conversation?}
+    C -- No --> X
+    C -- Yes --> D[Normalize available content]
+    D --> E{Duplicate fingerprint?}
+    E -- Yes --> Y[Stop as duplicate]
+    E -- No --> F[Extract deterministic fields]
+    F --> G[Identify BUY, SELL, UNKNOWN, or AMBIGUOUS]
+    G --> H{Validation passes?}
+    H -- No --> I[Persist incomplete/error status]
+    H -- Yes --> J[Apply versioned fixed-point strategy]
+    J --> K[Render a new message from structured values]
+    K --> L[Persist exact rule/template versions]
+    L --> M[Pending approval]
+    M --> N{User decision}
+    N -- Reject --> O[Rejected]
+    N -- Approve --> P[Approved]
+    P --> Q{Production and Android eligible?}
+    Q -- No --> R[Handoff blocked]
+    Q -- Yes --> S[Prepare generated text in WhatsApp]
+    S --> T[User verifies recipient and presses Send]
+```
+
+Manual test input bypasses notification-source and allowlist checks but is permanently marked demonstration-only.
+
+## Approval state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_APPROVAL
+    PENDING_APPROVAL --> APPROVED: approve
+    PENDING_APPROVAL --> REJECTED: reject
+    APPROVED --> REJECTED: reject
+    APPROVED --> PENDING_APPROVAL: content changed
+    REJECTED --> PENDING_APPROVAL: content changed
+    APPROVED --> PREPARED_IN_WHATSAPP: eligible Android handoff
+    PREPARED_IN_WHATSAPP --> USER_CONFIRMED_SENT: explicit user confirmation
+```
+
+Demonstration records cannot enter `PREPARED_IN_WHATSAPP`. Invalid transitions retain the current state and return a reason.
+
+## Android notification handling
+
+- Listens only to `com.whatsapp` and `com.whatsapp.w4b`
+- Ignores group-summary notifications
+- Uses AndroidX MessagingStyle when available, then safe notification extras
+- Prefers `shortcutId` for identity; falls back to a normalized title key
+- Adds newly observed identities disabled by default
+- Reads current notification text only; no WhatsApp database/history access
+- Reuses the notification key plus normalized content for updated-notification idempotency
+- Processes only while the local monitoring preference is enabled
+
+## WhatsApp handoff
+
+The Android adapter uses `Intent.ACTION_SEND`, targets an installed official WhatsApp package, and supplies only the generated message. It does not select a recipient, simulate input, press Send, or mark the record sent. Successful launch transitions to `PREPARED_IN_WHATSAPP`; sent confirmation is user-entered.
+
+## Database design
+
+Schema version 1 includes:
+
+- `application_setting`
+- `monitored_conversation`
+- `incoming_notification`
+- `parsed_rate`
+- `validation_result`
+- `calculation_rule`
+- `calculation_result`
+- `message_template`
+- `generated_message`
+- `approval_record`
+- `processing_event`
+- `error_record`
+
+Primary keys, foreign keys, unique fingerprints, checks, and status/time indexes are defined in SQLDelight. Future schema changes must add numbered `.sqm` migrations and migration tests before the schema version changes.
+
+## Dependency injection
+
+`RateFlowComponent` constructs the shared workflow and store from repository, ID generator, platform services, and lifecycle scope. Platform runtimes provide concrete dependencies without a reflection-based DI framework.
+
+## Security and privacy decisions
+
+- Android backup disabled
+- No Internet permission
+- Application-private local databases
+- Raw content retention is opt-in and age-limited
+- No message contents written to production logs
+- No hardcoded credentials or release signing secrets
+- Release signing reads four environment variables only
+- No original-message template variable or forwarding operation
+- No automatic approval, bulk send, background send, accessibility service, root, or unofficial API

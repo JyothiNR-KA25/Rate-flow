@@ -1,0 +1,378 @@
+PRAGMA foreign_keys = 1;
+
+CREATE TABLE application_setting (
+    setting_key TEXT NOT NULL PRIMARY KEY,
+    setting_value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE monitored_conversation (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    conversation_type TEXT NOT NULL,
+    is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+    last_observed_at INTEGER
+);
+
+CREATE INDEX monitored_conversation_enabled_idx
+ON monitored_conversation(is_enabled, display_name);
+
+CREATE TABLE incoming_notification (
+    id TEXT NOT NULL PRIMARY KEY,
+    fingerprint TEXT NOT NULL UNIQUE,
+    conversation_id TEXT,
+    package_name TEXT NOT NULL,
+    received_at INTEGER NOT NULL,
+    content_retained TEXT,
+    is_demonstration INTEGER NOT NULL DEFAULT 0 CHECK (is_demonstration IN (0, 1)),
+    FOREIGN KEY (conversation_id) REFERENCES monitored_conversation(id) ON DELETE SET NULL
+);
+
+CREATE INDEX incoming_notification_received_idx
+ON incoming_notification(received_at DESC);
+
+CREATE TABLE parsed_rate (
+    id TEXT NOT NULL PRIMARY KEY,
+    notification_id TEXT NOT NULL UNIQUE,
+    fts_value TEXT,
+    gs_rate_value TEXT,
+    transaction_type TEXT NOT NULL,
+    parser_rule_version TEXT NOT NULL,
+    parsed_at INTEGER NOT NULL,
+    FOREIGN KEY (notification_id) REFERENCES incoming_notification(id) ON DELETE CASCADE
+);
+
+CREATE TABLE validation_result (
+    id TEXT NOT NULL PRIMARY KEY,
+    parsed_rate_id TEXT NOT NULL,
+    is_valid INTEGER NOT NULL CHECK (is_valid IN (0, 1)),
+    issue_codes TEXT NOT NULL,
+    issue_messages TEXT NOT NULL,
+    validated_at INTEGER NOT NULL,
+    FOREIGN KEY (parsed_rate_id) REFERENCES parsed_rate(id) ON DELETE CASCADE
+);
+
+CREATE INDEX validation_result_parsed_idx
+ON validation_result(parsed_rate_id);
+
+CREATE TABLE calculation_rule (
+    id TEXT NOT NULL PRIMARY KEY,
+    rule_name TEXT NOT NULL,
+    transaction_type TEXT NOT NULL,
+    adjustment_value TEXT NOT NULL,
+    decimal_precision INTEGER NOT NULL,
+    rounding_mode TEXT NOT NULL,
+    rule_version INTEGER NOT NULL,
+    is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+    is_demonstration INTEGER NOT NULL CHECK (is_demonstration IN (0, 1)),
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX calculation_rule_active_idx
+ON calculation_rule(transaction_type, is_active);
+
+CREATE TABLE calculation_result (
+    id TEXT NOT NULL PRIMARY KEY,
+    parsed_rate_id TEXT NOT NULL,
+    calculation_rule_id TEXT NOT NULL,
+    original_value TEXT NOT NULL,
+    adjustment_value TEXT NOT NULL,
+    calculated_value TEXT NOT NULL,
+    rule_version INTEGER NOT NULL,
+    calculated_at INTEGER NOT NULL,
+    FOREIGN KEY (parsed_rate_id) REFERENCES parsed_rate(id) ON DELETE CASCADE,
+    FOREIGN KEY (calculation_rule_id) REFERENCES calculation_rule(id) ON DELETE RESTRICT
+);
+
+CREATE INDEX calculation_result_parsed_idx
+ON calculation_result(parsed_rate_id);
+
+CREATE TABLE message_template (
+    id TEXT NOT NULL PRIMARY KEY,
+    template_name TEXT NOT NULL,
+    transaction_type TEXT NOT NULL,
+    template_content TEXT NOT NULL,
+    is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+    template_version INTEGER NOT NULL,
+    is_demonstration INTEGER NOT NULL CHECK (is_demonstration IN (0, 1)),
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX message_template_active_idx
+ON message_template(transaction_type, is_active);
+
+CREATE TABLE generated_message (
+    id TEXT NOT NULL PRIMARY KEY,
+    notification_id TEXT NOT NULL,
+    parsed_rate_id TEXT NOT NULL,
+    calculation_result_id TEXT NOT NULL,
+    message_template_id TEXT NOT NULL,
+    generated_content TEXT NOT NULL,
+    template_version INTEGER NOT NULL,
+    is_demonstration INTEGER NOT NULL CHECK (is_demonstration IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (notification_id) REFERENCES incoming_notification(id) ON DELETE CASCADE,
+    FOREIGN KEY (parsed_rate_id) REFERENCES parsed_rate(id) ON DELETE CASCADE,
+    FOREIGN KEY (calculation_result_id) REFERENCES calculation_result(id) ON DELETE RESTRICT,
+    FOREIGN KEY (message_template_id) REFERENCES message_template(id) ON DELETE RESTRICT
+);
+
+CREATE INDEX generated_message_created_idx
+ON generated_message(created_at DESC);
+
+CREATE TABLE approval_record (
+    id TEXT NOT NULL PRIMARY KEY,
+    generated_message_id TEXT NOT NULL UNIQUE,
+    approval_status TEXT NOT NULL,
+    rejection_reason TEXT,
+    content_version INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (generated_message_id) REFERENCES generated_message(id) ON DELETE CASCADE
+);
+
+CREATE INDEX approval_record_status_idx
+ON approval_record(approval_status, updated_at DESC);
+
+CREATE TABLE processing_event (
+    id TEXT NOT NULL PRIMARY KEY,
+    notification_id TEXT,
+    stage TEXT NOT NULL,
+    event_status TEXT NOT NULL,
+    detail TEXT,
+    occurred_at INTEGER NOT NULL,
+    FOREIGN KEY (notification_id) REFERENCES incoming_notification(id) ON DELETE CASCADE
+);
+
+CREATE INDEX processing_event_occurred_idx
+ON processing_event(occurred_at DESC);
+
+CREATE TABLE error_record (
+    id TEXT NOT NULL PRIMARY KEY,
+    notification_id TEXT,
+    error_code TEXT NOT NULL,
+    error_message TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    occurred_at INTEGER NOT NULL,
+    FOREIGN KEY (notification_id) REFERENCES incoming_notification(id) ON DELETE CASCADE
+);
+
+CREATE INDEX error_record_occurred_idx
+ON error_record(occurred_at DESC);
+
+upsertSetting:
+INSERT OR REPLACE INTO application_setting(setting_key, setting_value, updated_at)
+VALUES (?, ?, ?);
+
+selectSetting:
+SELECT setting_value FROM application_setting WHERE setting_key = ?;
+
+insertConversation:
+INSERT OR IGNORE INTO monitored_conversation(
+    id, display_name, conversation_type, is_enabled, last_observed_at
+) VALUES (?, ?, ?, ?, ?);
+
+updateConversation:
+UPDATE monitored_conversation
+SET display_name = ?, conversation_type = ?, is_enabled = ?, last_observed_at = ?
+WHERE id = ?;
+
+selectConversations:
+SELECT * FROM monitored_conversation ORDER BY is_enabled DESC, display_name COLLATE NOCASE;
+
+selectEnabledConversations:
+SELECT * FROM monitored_conversation WHERE is_enabled = 1 ORDER BY display_name COLLATE NOCASE;
+
+setConversationEnabled:
+UPDATE monitored_conversation SET is_enabled = ? WHERE id = ?;
+
+insertIncomingNotification:
+INSERT OR IGNORE INTO incoming_notification(
+    id, fingerprint, conversation_id, package_name, received_at, content_retained, is_demonstration
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+notificationCountByFingerprint:
+SELECT count(*) FROM incoming_notification WHERE fingerprint = ?;
+
+lastChangeCount:
+SELECT changes();
+
+insertParsedRate:
+INSERT INTO parsed_rate(
+    id, notification_id, fts_value, gs_rate_value, transaction_type, parser_rule_version, parsed_at
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertValidationResult:
+INSERT INTO validation_result(
+    id, parsed_rate_id, is_valid, issue_codes, issue_messages, validated_at
+) VALUES (?, ?, ?, ?, ?, ?);
+
+insertCalculationRule:
+INSERT OR IGNORE INTO calculation_rule(
+    id, rule_name, transaction_type, adjustment_value, decimal_precision, rounding_mode,
+    rule_version, is_active, is_demonstration, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCalculationRule:
+UPDATE calculation_rule
+SET rule_name = ?, transaction_type = ?, adjustment_value = ?, decimal_precision = ?,
+    rounding_mode = ?, rule_version = ?, is_active = ?, is_demonstration = ?, updated_at = ?
+WHERE id = ?;
+
+selectCalculationRules:
+SELECT * FROM calculation_rule ORDER BY transaction_type, rule_name COLLATE NOCASE;
+
+selectActiveCalculationRuleByType:
+SELECT * FROM calculation_rule
+WHERE transaction_type = ? AND is_active = 1
+ORDER BY rule_version DESC LIMIT 1;
+
+insertCalculationResult:
+INSERT INTO calculation_result(
+    id, parsed_rate_id, calculation_rule_id, original_value, adjustment_value,
+    calculated_value, rule_version, calculated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+insertTemplate:
+INSERT OR IGNORE INTO message_template(
+    id, template_name, transaction_type, template_content, is_active,
+    template_version, is_demonstration, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateTemplate:
+UPDATE message_template
+SET template_name = ?, transaction_type = ?, template_content = ?, is_active = ?,
+    template_version = ?, is_demonstration = ?, updated_at = ?
+WHERE id = ?;
+
+selectTemplates:
+SELECT * FROM message_template ORDER BY is_active DESC, template_name COLLATE NOCASE;
+
+selectActiveTemplateByType:
+SELECT * FROM message_template
+WHERE transaction_type = ? AND is_active = 1
+ORDER BY template_version DESC LIMIT 1;
+
+insertGeneratedMessage:
+INSERT INTO generated_message(
+    id, notification_id, parsed_rate_id, calculation_result_id, message_template_id,
+    generated_content, template_version, is_demonstration, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertApprovalRecord:
+INSERT INTO approval_record(
+    id, generated_message_id, approval_status, rejection_reason, content_version, updated_at
+) VALUES (?, ?, ?, ?, ?, ?);
+
+updateApprovalStatus:
+UPDATE approval_record
+SET approval_status = ?, rejection_reason = ?, updated_at = ?
+WHERE generated_message_id = ?;
+
+selectApprovalQueue:
+SELECT
+    approval_record.id AS approval_id,
+    approval_record.approval_status,
+    approval_record.rejection_reason,
+    approval_record.updated_at,
+    generated_message.id AS generated_message_id,
+    generated_message.generated_content,
+    generated_message.is_demonstration,
+    generated_message.created_at,
+    monitored_conversation.display_name AS source_conversation,
+    parsed_rate.transaction_type,
+    parsed_rate.fts_value,
+    parsed_rate.gs_rate_value,
+    calculation_result.calculated_value,
+    calculation_rule.rule_name,
+    message_template.template_name,
+    message_template.template_version,
+    validation_result.is_valid,
+    validation_result.issue_messages
+FROM approval_record
+JOIN generated_message ON generated_message.id = approval_record.generated_message_id
+JOIN incoming_notification ON incoming_notification.id = generated_message.notification_id
+LEFT JOIN monitored_conversation ON monitored_conversation.id = incoming_notification.conversation_id
+JOIN parsed_rate ON parsed_rate.id = generated_message.parsed_rate_id
+JOIN calculation_result ON calculation_result.id = generated_message.calculation_result_id
+JOIN calculation_rule ON calculation_rule.id = calculation_result.calculation_rule_id
+JOIN message_template ON message_template.id = generated_message.message_template_id
+JOIN validation_result ON validation_result.parsed_rate_id = parsed_rate.id
+ORDER BY generated_message.created_at DESC;
+
+insertProcessingEvent:
+INSERT INTO processing_event(id, notification_id, stage, event_status, detail, occurred_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectRecentProcessingEvents:
+SELECT * FROM processing_event ORDER BY occurred_at DESC LIMIT ?;
+
+insertErrorRecord:
+INSERT INTO error_record(id, notification_id, error_code, error_message, stage, occurred_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectHistory:
+SELECT
+    incoming_notification.id AS notification_id,
+    incoming_notification.received_at,
+    monitored_conversation.display_name AS source_conversation,
+    parsed_rate.transaction_type,
+    parsed_rate.gs_rate_value,
+    calculation_result.calculated_value,
+    approval_record.approval_status,
+    validation_result.issue_messages
+FROM incoming_notification
+LEFT JOIN monitored_conversation ON monitored_conversation.id = incoming_notification.conversation_id
+LEFT JOIN parsed_rate ON parsed_rate.notification_id = incoming_notification.id
+LEFT JOIN validation_result ON validation_result.parsed_rate_id = parsed_rate.id
+LEFT JOIN calculation_result ON calculation_result.parsed_rate_id = parsed_rate.id
+LEFT JOIN generated_message ON generated_message.notification_id = incoming_notification.id
+LEFT JOIN approval_record ON approval_record.generated_message_id = generated_message.id
+ORDER BY incoming_notification.received_at DESC;
+
+countIncomingNotifications:
+SELECT count(*) FROM incoming_notification;
+
+countApprovalsByStatus:
+SELECT count(*) FROM approval_record WHERE approval_status = ?;
+
+countInvalidValidations:
+SELECT count(*) FROM validation_result WHERE is_valid = 0;
+
+deleteErrorRecords:
+DELETE FROM error_record;
+
+deleteProcessingEvents:
+DELETE FROM processing_event;
+
+deleteApprovalRecords:
+DELETE FROM approval_record;
+
+deleteGeneratedMessages:
+DELETE FROM generated_message;
+
+deleteCalculationResults:
+DELETE FROM calculation_result;
+
+deleteValidationResults:
+DELETE FROM validation_result;
+
+deleteParsedRates:
+DELETE FROM parsed_rate;
+
+deleteIncomingNotifications:
+DELETE FROM incoming_notification;
+
+deleteNotificationsBefore:
+DELETE FROM incoming_notification WHERE received_at < ?;
+
+deleteMessageTemplates:
+DELETE FROM message_template;
+
+deleteCalculationRules:
+DELETE FROM calculation_rule;
+
+deleteMonitoredConversations:
+DELETE FROM monitored_conversation;
+
+deleteApplicationSettings:
+DELETE FROM application_setting;
