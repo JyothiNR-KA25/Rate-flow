@@ -58,7 +58,7 @@ An ADB/UIAutomator smoke flow also passed:
 - Onboarding rendering
 - Continue to dashboard
 - Test console navigation
-- Demonstration BUY processing
+- BUY processing through client flow
 - `QUEUED FOR APPROVAL` result
 - Process remained alive with no fatal Android runtime log
 
@@ -74,18 +74,18 @@ An ADB/UIAutomator smoke flow also passed:
 - Unknown and ambiguous transactions
 - Truncated-content warning
 - Multiple G/S Rate matches
-- BUY and SELL demonstration calculations
+- BUY and SELL deterministic calculations
 - Fixed-point decimal precision and half-up rounding
 - Template replacement and unresolved-variable rejection
 - Forbidden `original_message` variable
 - Approval, rejection, content-change invalidation, and invalid transitions
-- Demonstration, unapproved, incomplete, blank, and original-message handoff blocking
+- Unapproved, incomplete, blank, original-message, and destination-missing handoff blocking
 - SQLDelight conversation/template persistence and unique notification fingerprints
 - Retention cutoff deletion
-- Complete demonstration pipeline persistence and approval queue creation
+- Complete processing pipeline persistence and approval queue creation
 - Duplicate workflow stop
 - Incomplete workflow stop before calculation
-- Production-rules-disabled behavior
+- Destination resolution validation (single active destination required)
 - Unselected WhatsApp conversation rejection
 - Windows Android-only capability handling
 

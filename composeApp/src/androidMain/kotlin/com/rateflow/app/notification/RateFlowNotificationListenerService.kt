@@ -6,7 +6,9 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.rateflow.app.RateFlowApplication
 import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.MonitoredConversation
+import com.rateflow.domain.workflow.AuthorizationBindingPolicy
 import com.rateflow.domain.workflow.WorkflowInput
 import com.rateflow.platform.NotificationListenerConnectionState
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 
 class RateFlowNotificationListenerService : NotificationListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val authorizationBindingPolicy = AuthorizationBindingPolicy()
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -39,6 +42,31 @@ class RateFlowNotificationListenerService : NotificationListenerService() {
         serviceScope.launch {
             val runtime = applicationRuntime()
             if (runtime.repository.getSetting("monitoring_enabled") == "false") return@launch
+            val calculationInputField = runtime.repository.getSetting("calculation_input_field")
+                ?.let { value -> CalculationInputField.entries.firstOrNull { it.name == value } }
+                ?: CalculationInputField.FTS
+            val ftsLabels = runtime.repository.getSetting("fts_labels").toLabelList(default = listOf("FTS"))
+            val gsRateLabels = runtime.repository.getSetting("gs_rate_labels").toLabelList(default = listOf("G/S Rate"))
+            val now = runtime.platformServices.nowEpochMillis()
+            val bindingDecision = authorizationBindingPolicy.evaluate(
+                runtimeDeviceId = runtime.platformServices.deviceBindingId(),
+                incomingWhatsAppPackage = posted.packageName,
+                storedDeviceId = runtime.repository.getSetting("authorized_device_id"),
+                storedWhatsAppPackage = runtime.repository.getSetting("authorized_whatsapp_package"),
+            )
+            if (!bindingDecision.isAllowed || bindingDecision.bindings == null) {
+                runtime.repository.putSetting(
+                    "authorization_error",
+                    bindingDecision.issue?.message ?: "Authorization failed.",
+                    now,
+                )
+                runtime.component.store.refresh()
+                return@launch
+            }
+
+            runtime.repository.putSetting("authorized_device_id", bindingDecision.bindings.deviceId, now)
+            runtime.repository.putSetting("authorized_whatsapp_package", bindingDecision.bindings.whatsAppPackage, now)
+            runtime.repository.putSetting("authorization_error", "", now)
 
             val existing = runtime.repository.getConversations().firstOrNull { it.id == content.conversationId }
             runtime.repository.upsertConversation(
@@ -47,6 +75,7 @@ class RateFlowNotificationListenerService : NotificationListenerService() {
                     displayName = content.conversationDisplayName,
                     type = content.conversationType,
                     isEnabled = existing?.isEnabled ?: false,
+                    defaultTransactionType = existing?.defaultTransactionType,
                     lastObservedAtEpochMillis = posted.postTime,
                 ),
             )
@@ -62,8 +91,12 @@ class RateFlowNotificationListenerService : NotificationListenerService() {
                     conversationDisplayName = content.conversationDisplayName,
                     content = content.messageText,
                     receivedAtEpochMillis = posted.postTime,
-                    isDemonstration = true,
+                    isDemonstration = false,
                     isManualInput = false,
+                    sourceDefaultTransactionType = existing?.defaultTransactionType,
+                    calculationInputField = calculationInputField,
+                    ftsLabels = ftsLabels,
+                    gsRateLabels = gsRateLabels,
                     retainRawContent = runtime.repository.getSetting("retain_raw_notifications") == "true",
                     sourceNotificationKey = posted.key,
                 ),
@@ -104,6 +137,13 @@ class RateFlowNotificationListenerService : NotificationListenerService() {
         .replace(Regex("[^a-z0-9]+"), "-")
         .trim('-')
         .ifEmpty { "unknown" }
+
+    private fun String?.toLabelList(default: List<String>): List<String> = this
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotBlank() }
+        ?.ifEmpty { default }
+        ?: default
 
     private fun applicationRuntime() = (application as RateFlowApplication).runtime
 

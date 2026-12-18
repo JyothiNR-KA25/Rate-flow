@@ -11,11 +11,24 @@ CREATE TABLE monitored_conversation (
     display_name TEXT NOT NULL,
     conversation_type TEXT NOT NULL,
     is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+    default_transaction_type TEXT,
     last_observed_at INTEGER
 );
 
 CREATE INDEX monitored_conversation_enabled_idx
 ON monitored_conversation(is_enabled, display_name);
+
+CREATE TABLE destination_conversation (
+    id TEXT NOT NULL PRIMARY KEY,
+    destination_label TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    conversation_type TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+    last_selected_at INTEGER
+);
+
+CREATE INDEX destination_conversation_active_idx
+ON destination_conversation(is_active, destination_label COLLATE NOCASE);
 
 CREATE TABLE incoming_notification (
     id TEXT NOT NULL PRIMARY KEY,
@@ -107,6 +120,7 @@ CREATE TABLE generated_message (
     parsed_rate_id TEXT NOT NULL,
     calculation_result_id TEXT NOT NULL,
     message_template_id TEXT NOT NULL,
+    destination_conversation_id TEXT,
     generated_content TEXT NOT NULL,
     template_version INTEGER NOT NULL,
     is_demonstration INTEGER NOT NULL CHECK (is_demonstration IN (0, 1)),
@@ -114,7 +128,8 @@ CREATE TABLE generated_message (
     FOREIGN KEY (notification_id) REFERENCES incoming_notification(id) ON DELETE CASCADE,
     FOREIGN KEY (parsed_rate_id) REFERENCES parsed_rate(id) ON DELETE CASCADE,
     FOREIGN KEY (calculation_result_id) REFERENCES calculation_result(id) ON DELETE RESTRICT,
-    FOREIGN KEY (message_template_id) REFERENCES message_template(id) ON DELETE RESTRICT
+    FOREIGN KEY (message_template_id) REFERENCES message_template(id) ON DELETE RESTRICT,
+    FOREIGN KEY (destination_conversation_id) REFERENCES destination_conversation(id) ON DELETE SET NULL
 );
 
 CREATE INDEX generated_message_created_idx
@@ -168,12 +183,12 @@ SELECT setting_value FROM application_setting WHERE setting_key = ?;
 
 insertConversation:
 INSERT OR IGNORE INTO monitored_conversation(
-    id, display_name, conversation_type, is_enabled, last_observed_at
-) VALUES (?, ?, ?, ?, ?);
+    id, display_name, conversation_type, is_enabled, default_transaction_type, last_observed_at
+) VALUES (?, ?, ?, ?, ?, ?);
 
 updateConversation:
 UPDATE monitored_conversation
-SET display_name = ?, conversation_type = ?, is_enabled = ?, last_observed_at = ?
+SET display_name = ?, conversation_type = ?, is_enabled = ?, default_transaction_type = ?, last_observed_at = ?
 WHERE id = ?;
 
 selectConversations:
@@ -184,6 +199,22 @@ SELECT * FROM monitored_conversation WHERE is_enabled = 1 ORDER BY display_name 
 
 setConversationEnabled:
 UPDATE monitored_conversation SET is_enabled = ? WHERE id = ?;
+
+insertDestinationConversation:
+INSERT OR IGNORE INTO destination_conversation(
+    id, destination_label, display_name, conversation_type, is_active, last_selected_at
+) VALUES (?, ?, ?, ?, ?, ?);
+
+updateDestinationConversation:
+UPDATE destination_conversation
+SET destination_label = ?, display_name = ?, conversation_type = ?, is_active = ?, last_selected_at = ?
+WHERE id = ?;
+
+selectDestinationConversations:
+SELECT * FROM destination_conversation ORDER BY is_active DESC, destination_label COLLATE NOCASE;
+
+setDestinationConversationActive:
+UPDATE destination_conversation SET is_active = ? WHERE id = ?;
 
 insertIncomingNotification:
 INSERT OR IGNORE INTO incoming_notification(
@@ -254,9 +285,9 @@ ORDER BY template_version DESC LIMIT 1;
 
 insertGeneratedMessage:
 INSERT INTO generated_message(
-    id, notification_id, parsed_rate_id, calculation_result_id, message_template_id,
+    id, notification_id, parsed_rate_id, calculation_result_id, message_template_id, destination_conversation_id,
     generated_content, template_version, is_demonstration, created_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 insertApprovalRecord:
 INSERT INTO approval_record(
@@ -278,12 +309,20 @@ SELECT
     generated_message.generated_content,
     generated_message.is_demonstration,
     generated_message.created_at,
+    generated_message.destination_conversation_id,
+    destination_conversation.destination_label,
+    destination_conversation.display_name AS destination_display_name,
     monitored_conversation.display_name AS source_conversation,
+    incoming_notification.content_retained,
     parsed_rate.transaction_type,
     parsed_rate.fts_value,
     parsed_rate.gs_rate_value,
+    calculation_result.original_value,
+    calculation_result.adjustment_value,
     calculation_result.calculated_value,
     calculation_rule.rule_name,
+    calculation_rule.decimal_precision,
+    calculation_rule.rounding_mode,
     message_template.template_name,
     message_template.template_version,
     validation_result.is_valid,
@@ -292,6 +331,7 @@ FROM approval_record
 JOIN generated_message ON generated_message.id = approval_record.generated_message_id
 JOIN incoming_notification ON incoming_notification.id = generated_message.notification_id
 LEFT JOIN monitored_conversation ON monitored_conversation.id = incoming_notification.conversation_id
+LEFT JOIN destination_conversation ON destination_conversation.id = generated_message.destination_conversation_id
 JOIN parsed_rate ON parsed_rate.id = generated_message.parsed_rate_id
 JOIN calculation_result ON calculation_result.id = generated_message.calculation_result_id
 JOIN calculation_rule ON calculation_rule.id = calculation_result.calculation_rule_id
@@ -313,12 +353,18 @@ VALUES (?, ?, ?, ?, ?, ?);
 selectHistory:
 SELECT
     incoming_notification.id AS notification_id,
+    incoming_notification.conversation_id,
+    incoming_notification.package_name,
+    incoming_notification.content_retained,
+    incoming_notification.is_demonstration,
     incoming_notification.received_at,
     monitored_conversation.display_name AS source_conversation,
+    monitored_conversation.default_transaction_type,
     parsed_rate.transaction_type,
-    parsed_rate.gs_rate_value,
+    calculation_result.original_value,
     calculation_result.calculated_value,
     approval_record.approval_status,
+    validation_result.issue_codes,
     validation_result.issue_messages
 FROM incoming_notification
 LEFT JOIN monitored_conversation ON monitored_conversation.id = incoming_notification.conversation_id
@@ -328,6 +374,27 @@ LEFT JOIN calculation_result ON calculation_result.parsed_rate_id = parsed_rate.
 LEFT JOIN generated_message ON generated_message.notification_id = incoming_notification.id
 LEFT JOIN approval_record ON approval_record.generated_message_id = generated_message.id
 ORDER BY incoming_notification.received_at DESC;
+
+selectNotificationIdByGeneratedMessage:
+SELECT generated_message.notification_id
+FROM generated_message
+WHERE generated_message.id = ?
+LIMIT 1;
+
+selectNotificationReprocessContext:
+SELECT
+    incoming_notification.id AS notification_id,
+    incoming_notification.conversation_id,
+    incoming_notification.package_name,
+    incoming_notification.content_retained,
+    incoming_notification.is_demonstration,
+    incoming_notification.received_at,
+    monitored_conversation.display_name AS source_conversation,
+    monitored_conversation.default_transaction_type
+FROM incoming_notification
+LEFT JOIN monitored_conversation ON monitored_conversation.id = incoming_notification.conversation_id
+WHERE incoming_notification.id = ?
+LIMIT 1;
 
 countIncomingNotifications:
 SELECT count(*) FROM incoming_notification;
@@ -373,6 +440,9 @@ DELETE FROM calculation_rule;
 
 deleteMonitoredConversations:
 DELETE FROM monitored_conversation;
+
+deleteDestinationConversations:
+DELETE FROM destination_conversation;
 
 deleteApplicationSettings:
 DELETE FROM application_setting;

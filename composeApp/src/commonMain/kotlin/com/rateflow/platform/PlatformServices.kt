@@ -18,7 +18,8 @@ data class PlatformActionResult(
 
 interface PlatformServices {
     fun nowEpochMillis(): Long
+    fun deviceBindingId(): String?
     fun capabilities(): PlatformCapabilities
     fun openNotificationAccessSettings(): PlatformActionResult
-    fun prepareGeneratedMessageInWhatsApp(message: String): PlatformActionResult
+    fun prepareGeneratedMessageInWhatsApp(message: String, preferredWhatsAppPackage: String?): PlatformActionResult
 }

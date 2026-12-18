@@ -8,7 +8,9 @@ import com.rateflow.data.repository.RateFlowRepository
 import com.rateflow.domain.model.ApprovalEvent
 import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.domain.model.CalculationRuleDefinition
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.DestinationConversation
 import com.rateflow.domain.model.FixedDecimal
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 enum class AppDestination(val label: String) {
     DASHBOARD("Dashboard"),
     CONVERSATIONS("Conversations"),
+    DESTINATIONS("Destinations"),
     APPROVALS("Approval queue"),
     RULES("Calculation rules"),
     TEMPLATES("Message templates"),
@@ -62,18 +65,29 @@ data class RateFlowUiState(
         detail = "Platform capabilities are loading.",
     ),
     val monitoringEnabled: Boolean = true,
+    val productionProcessingEnabled: Boolean = true,
+    val authorizedDeviceId: String? = null,
+    val authorizedWhatsAppPackage: String? = null,
+    val authorizationError: String? = null,
+    val calculationInputField: CalculationInputField = CalculationInputField.FTS,
+    val ftsLabels: String = "FTS",
+    val gsRateLabels: String = "G/S Rate",
     val retentionDays: Int = 90,
     val retainRawNotifications: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val dashboard: DashboardSummary = DashboardSummary(0, 0, 0, 0, 0),
     val conversations: List<MonitoredConversation> = emptyList(),
+    val destinations: List<DestinationConversation> = emptyList(),
     val approvalQueue: List<ApprovalQueueItem> = emptyList(),
+    val approvalStatusFilter: ApprovalStatus? = null,
     val selectedApprovalId: String? = null,
     val calculationRules: List<CalculationRuleDefinition> = emptyList(),
     val templates: List<MessageTemplate> = emptyList(),
     val history: List<HistoryItem> = emptyList(),
+    val historyStatusFilter: String? = null,
     val recentActivity: List<ProcessingActivityItem> = emptyList(),
     val testInput: String = "FTS: 2650\nG/S Rate: 85.50\nBUY",
+    val testTransactionOverride: TransactionType? = null,
     val lastTestResult: WorkflowResult? = null,
     val noticeMessage: String? = null,
     val errorMessage: String? = null,
@@ -94,7 +108,7 @@ class RateFlowStore(
 
     fun initialize() = launchAction {
         val now = platformServices.nowEpochMillis()
-        repository.seedDemonstrationConfiguration(now)
+        repository.seedDefaultConfiguration(now)
         if (repository.getConversations().none { it.id == "manual-test" }) {
             repository.upsertConversation(
                 MonitoredConversation(
@@ -102,6 +116,7 @@ class RateFlowStore(
                     displayName = "Manual test console",
                     type = ConversationType.UNKNOWN,
                     isEnabled = true,
+                    defaultTransactionType = null,
                     lastObservedAtEpochMillis = null,
                 ),
             )
@@ -111,11 +126,31 @@ class RateFlowStore(
             ?: ThemePreference.SYSTEM
         val retentionDays = repository.getSetting("retention_days")?.toIntOrNull()?.coerceIn(1, 3_650) ?: 90
         val retainRawNotifications = repository.getSetting("retain_raw_notifications") == "true"
+        repository.putSetting("production_processing_enabled", "true", now)
+        val productionProcessingEnabled = true
+        val calculationInputField = repository.getSetting("calculation_input_field")
+            ?.let { stored -> CalculationInputField.entries.firstOrNull { it.name == stored } }
+            ?: CalculationInputField.FTS
+        val ftsLabels = repository.getSetting("fts_labels")?.ifBlank { null } ?: "FTS"
+        val gsRateLabels = repository.getSetting("gs_rate_labels")?.ifBlank { null } ?: "G/S Rate"
+        repository.putSetting("calculation_input_field", calculationInputField.name, now)
+        repository.putSetting("fts_labels", ftsLabels, now)
+        repository.putSetting("gs_rate_labels", gsRateLabels, now)
+        val authorizedDeviceId = repository.getSetting("authorized_device_id")?.ifBlank { null }
+        val authorizedWhatsAppPackage = repository.getSetting("authorized_whatsapp_package")?.ifBlank { null }
+        val authorizationError = repository.getSetting("authorization_error")?.ifBlank { null }
         repository.deleteNotificationsBefore(now - retentionDays * 86_400_000L)
         _state.update {
             it.copy(
                 showOnboarding = repository.getSetting("onboarding_complete") != "true",
                 monitoringEnabled = repository.getSetting("monitoring_enabled") != "false",
+                productionProcessingEnabled = productionProcessingEnabled,
+                authorizedDeviceId = authorizedDeviceId?.maskedDeviceBinding(),
+                authorizedWhatsAppPackage = authorizedWhatsAppPackage,
+                authorizationError = authorizationError,
+                calculationInputField = calculationInputField,
+                ftsLabels = ftsLabels,
+                gsRateLabels = gsRateLabels,
                 retentionDays = retentionDays,
                 retainRawNotifications = retainRawNotifications,
                 themePreference = theme,
@@ -127,6 +162,36 @@ class RateFlowStore(
 
     fun navigate(destination: AppDestination) {
         _state.update { it.copy(destination = destination, noticeMessage = null, errorMessage = null) }
+    }
+
+    fun openHistoryWithStatusFilter(status: String?) {
+        _state.update {
+            it.copy(
+                destination = AppDestination.HISTORY,
+                historyStatusFilter = status,
+                noticeMessage = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun setHistoryStatusFilter(status: String?) {
+        _state.update { it.copy(historyStatusFilter = status) }
+    }
+
+    fun openApprovalsWithStatusFilter(status: ApprovalStatus?) {
+        _state.update {
+            it.copy(
+                destination = AppDestination.APPROVALS,
+                approvalStatusFilter = status,
+                noticeMessage = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun setApprovalStatusFilter(status: ApprovalStatus?) {
+        _state.update { it.copy(approvalStatusFilter = status) }
     }
 
     fun completeOnboarding() = launchAction {
@@ -147,12 +212,66 @@ class RateFlowStore(
 
     fun refresh() = launchAction { refreshData() }
 
+    fun reprocessHistoryItem(notificationId: String, manualTransactionOverride: TransactionType?) = launchAction {
+        val context = repository.getNotificationReprocessContext(notificationId)
+        if (context == null) {
+            _state.update { it.copy(errorMessage = "Original notification record is unavailable for reprocessing.") }
+            return@launchAction
+        }
+        val retainedContent = context.contentRetained?.trim().orEmpty()
+        if (retainedContent.isBlank()) {
+            _state.update {
+                it.copy(
+                    errorMessage = "Cannot reprocess this item because notification text was not retained. Enable raw retention in Settings for future records.",
+                )
+            }
+            return@launchAction
+        }
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = context.packageName,
+                conversationId = context.conversationId,
+                conversationDisplayName = context.sourceConversation,
+                content = retainedContent,
+                receivedAtEpochMillis = platformServices.nowEpochMillis(),
+                isDemonstration = false,
+                isManualInput = false,
+                sourceDefaultTransactionType = context.sourceDefaultTransactionType,
+                manualTransactionOverride = manualTransactionOverride,
+                calculationInputField = _state.value.calculationInputField,
+                ftsLabels = _state.value.ftsLabels.toLabelList(default = listOf("FTS")),
+                gsRateLabels = _state.value.gsRateLabels.toLabelList(default = listOf("G/S Rate")),
+                retainRawContent = _state.value.retainRawNotifications,
+            ),
+        )
+        refreshData()
+        if (result.generatedMessageId != null) {
+            _state.update {
+                it.copy(
+                    selectedApprovalId = result.generatedMessageId,
+                    destination = AppDestination.APPROVALS,
+                    noticeMessage = "Reprocessed item is now in the approval queue.",
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    noticeMessage = "Reprocessed item remains ${result.approvalStatus?.name ?: "unresolved"} and needs review.",
+                )
+            }
+        }
+    }
+
     fun updateTestInput(value: String) {
         _state.update { it.copy(testInput = value) }
     }
 
     fun useTestPreset(value: String) {
         _state.update { it.copy(testInput = value, lastTestResult = null) }
+    }
+
+    fun setTestTransactionOverride(transactionType: TransactionType?) {
+        _state.update { it.copy(testTransactionOverride = transactionType) }
     }
 
     fun runTestPipeline() = launchAction {
@@ -164,15 +283,19 @@ class RateFlowStore(
                 conversationDisplayName = "Manual test console",
                 content = current.testInput,
                 receivedAtEpochMillis = platformServices.nowEpochMillis(),
-                isDemonstration = true,
+                isDemonstration = false,
                 isManualInput = true,
+                manualTransactionOverride = current.testTransactionOverride,
+                calculationInputField = current.calculationInputField,
+                ftsLabels = current.ftsLabels.toLabelList(default = listOf("FTS")),
+                gsRateLabels = current.gsRateLabels.toLabelList(default = listOf("G/S Rate")),
             ),
         )
         _state.update {
             it.copy(
                 lastTestResult = result,
                 selectedApprovalId = result.generatedMessageId,
-                noticeMessage = if (result.generatedMessage != null) "Demonstration result added to approval queue." else null,
+                noticeMessage = if (result.generatedMessage != null) "Result added to approval queue." else null,
             )
         }
         refreshData()
@@ -194,19 +317,26 @@ class RateFlowStore(
                 isDemonstration = item.isDemonstration,
                 isValidationValid = item.isValidationValid,
                 generatedMessage = item.generatedMessage,
-                originalMessage = null,
+                originalMessage = item.sourceContent,
             ),
         )
         if (!eligibility.isEligible) {
             _state.update { it.copy(errorMessage = eligibility.issues.joinToString(" ") { issue -> issue.message }) }
             return@launchAction
         }
-        val handoff = platformServices.prepareGeneratedMessageInWhatsApp(item.generatedMessage)
+        if (item.destinationConversationId == null) {
+            _state.update { it.copy(errorMessage = "Select exactly one active destination before WhatsApp handoff.") }
+            return@launchAction
+        }
+        val handoff = platformServices.prepareGeneratedMessageInWhatsApp(
+            item.generatedMessage,
+            _state.value.authorizedWhatsAppPackage,
+        )
         if (!handoff.succeeded) {
             _state.update { it.copy(errorMessage = handoff.message) }
             return@launchAction
         }
-        val transition = approvalStateMachine.transition(item.status, ApprovalEvent.PREPARE_IN_WHATSAPP, false)
+        val transition = approvalStateMachine.transition(item.status, ApprovalEvent.PREPARE_IN_WHATSAPP)
         if (transition.isAllowed) {
             repository.updateApprovalStatus(
                 item.generatedMessageId,
@@ -226,7 +356,17 @@ class RateFlowStore(
         refreshData()
     }
 
-    fun addConversation(displayName: String, type: ConversationType) = launchAction {
+    fun setConversationDefaultSide(id: String, side: TransactionType?) = launchAction {
+        val existing = repository.getConversations().firstOrNull { it.id == id } ?: return@launchAction
+        repository.upsertConversation(existing.copy(defaultTransactionType = side))
+        refreshData()
+    }
+
+    fun addConversation(
+        displayName: String,
+        type: ConversationType,
+        defaultTransactionType: TransactionType?,
+    ) = launchAction {
         val normalizedName = displayName.trim()
         if (normalizedName.isEmpty()) {
             _state.update { it.copy(errorMessage = "Conversation name is required.") }
@@ -238,11 +378,42 @@ class RateFlowStore(
                 displayName = normalizedName,
                 type = type,
                 isEnabled = false,
+                defaultTransactionType = defaultTransactionType,
                 lastObservedAtEpochMillis = null,
             ),
         )
         refreshData()
         _state.update { it.copy(noticeMessage = "Conversation configuration added. Enable it when its identity is verified.") }
+    }
+
+    fun toggleDestination(id: String, enabled: Boolean) = launchAction {
+        repository.setDestinationConversationEnabled(id, enabled)
+        refreshData()
+    }
+
+    fun addDestination(label: String, displayName: String, type: ConversationType) = launchAction {
+        val normalizedLabel = label.trim()
+        val normalizedName = displayName.trim()
+        if (normalizedLabel.isEmpty()) {
+            _state.update { it.copy(errorMessage = "Destination label is required.") }
+            return@launchAction
+        }
+        if (normalizedName.isEmpty()) {
+            _state.update { it.copy(errorMessage = "Destination conversation name is required.") }
+            return@launchAction
+        }
+        repository.upsertDestinationConversation(
+            DestinationConversation(
+                id = idGenerator.create("destination"),
+                label = normalizedLabel,
+                displayName = normalizedName,
+                type = type,
+                isActive = false,
+                lastSelectedAtEpochMillis = null,
+            ),
+        )
+        refreshData()
+        _state.update { it.copy(noticeMessage = "Destination added. Verify in WhatsApp before using it.") }
     }
 
     fun saveTemplate(template: MessageTemplate) = launchAction {
@@ -265,7 +436,7 @@ class RateFlowStore(
                 content = "Today's updated {{transaction_type}} rate is {{adjusted_rate}}.",
                 isActive = false,
                 version = 1,
-                isDemonstration = true,
+                isDemonstration = false,
             ),
         )
     }
@@ -281,9 +452,14 @@ class RateFlowStore(
         )
     }
 
-    fun saveRule(rule: CalculationRuleDefinition, adjustmentText: String, precision: Int) = launchAction {
+    fun saveRule(
+        rule: CalculationRuleDefinition,
+        adjustmentText: String,
+        precision: Int,
+        isDemonstration: Boolean,
+    ) = launchAction {
         val adjustment = runCatching { FixedDecimal.parse(adjustmentText) }.getOrElse {
-            _state.update { state -> state.copy(errorMessage = "Enter a valid decimal adjustment.") }
+            _state.update { state -> state.copy(errorMessage = "Enter a valid decimal factor.") }
             return@launchAction
         }
         repository.saveCalculationRule(
@@ -291,12 +467,16 @@ class RateFlowStore(
                 adjustment = adjustment,
                 decimalPrecision = precision.coerceIn(0, 6),
                 version = rule.version + 1,
-                isDemonstration = true,
+                isDemonstration = isDemonstration,
             ),
             platformServices.nowEpochMillis(),
         )
         refreshData()
-        _state.update { it.copy(noticeMessage = "Demonstration rule saved. Production remains disabled.") }
+        _state.update {
+            it.copy(
+                noticeMessage = "Rule saved.",
+            )
+        }
     }
 
     fun setMonitoringEnabled(enabled: Boolean) = launchAction {
@@ -304,9 +484,47 @@ class RateFlowStore(
         _state.update { it.copy(monitoringEnabled = enabled) }
     }
 
+    fun setProductionProcessingEnabled(enabled: Boolean) = launchAction {
+        repository.putSetting("production_processing_enabled", "true", platformServices.nowEpochMillis())
+        _state.update {
+            it.copy(
+                productionProcessingEnabled = true,
+                noticeMessage = "Production processing remains enabled for client-safe operation.",
+            )
+        }
+    }
+
     fun setThemePreference(preference: ThemePreference) = launchAction {
         repository.putSetting("theme", preference.name, platformServices.nowEpochMillis())
         _state.update { it.copy(themePreference = preference) }
+    }
+
+    fun setCalculationInputField(field: CalculationInputField) = launchAction {
+        repository.putSetting("calculation_input_field", field.name, platformServices.nowEpochMillis())
+        _state.update { it.copy(calculationInputField = field) }
+    }
+
+    fun setExtractionLabels(ftsLabels: String, gsRateLabels: String) = launchAction {
+        val normalizedFts = ftsLabels.split(',').map { it.trim() }.filter { it.isNotBlank() }.joinToString(",")
+        val normalizedGsRate = gsRateLabels.split(',').map { it.trim() }.filter { it.isNotBlank() }.joinToString(",")
+        if (normalizedFts.isBlank()) {
+            _state.update { it.copy(errorMessage = "At least one FTS label is required.") }
+            return@launchAction
+        }
+        if (normalizedGsRate.isBlank()) {
+            _state.update { it.copy(errorMessage = "At least one G/S Rate label is required.") }
+            return@launchAction
+        }
+        val now = platformServices.nowEpochMillis()
+        repository.putSetting("fts_labels", normalizedFts, now)
+        repository.putSetting("gs_rate_labels", normalizedGsRate, now)
+        _state.update {
+            it.copy(
+                ftsLabels = normalizedFts,
+                gsRateLabels = normalizedGsRate,
+                noticeMessage = "Extraction labels updated.",
+            )
+        }
     }
 
     fun setRetentionDays(days: Int) = launchAction {
@@ -329,15 +547,16 @@ class RateFlowStore(
             RateFlowUiState(
                 showOnboarding = false,
                 platformCapabilities = platformServices.capabilities(),
+                productionProcessingEnabled = true,
                 noticeMessage = "Local RateFlow data was deleted.",
             )
         }
     }
 
-    fun restoreDemonstrationConfiguration() = launchAction {
-        repository.seedDemonstrationConfiguration(platformServices.nowEpochMillis())
+    fun restoreDefaultConfiguration() = launchAction {
+        repository.seedDefaultConfiguration(platformServices.nowEpochMillis())
         refreshData()
-        _state.update { it.copy(noticeMessage = "Demonstration rules and templates restored.") }
+        _state.update { it.copy(noticeMessage = "Default production rules and templates restored.") }
     }
 
     fun clearFeedback() {
@@ -346,7 +565,7 @@ class RateFlowStore(
 
     private fun transitionSelected(event: ApprovalEvent, rejectionReason: String? = null) = launchAction {
         val item = selectedApproval() ?: return@launchAction
-        val transition = approvalStateMachine.transition(item.status, event, item.isDemonstration)
+        val transition = approvalStateMachine.transition(item.status, event)
         if (!transition.isAllowed) {
             _state.update { it.copy(errorMessage = transition.reason) }
             return@launchAction
@@ -368,11 +587,20 @@ class RateFlowStore(
 
     private suspend fun refreshData() {
         val queue = repository.getApprovalQueue()
+        val authorizedDeviceId = repository.getSetting("authorized_device_id")?.ifBlank { null }
+        val authorizedWhatsAppPackage = repository.getSetting("authorized_whatsapp_package")?.ifBlank { null }
+        val authorizationError = repository.getSetting("authorization_error")?.ifBlank { null }
+        val calculationInputField = repository.getSetting("calculation_input_field")
+            ?.let { stored -> CalculationInputField.entries.firstOrNull { it.name == stored } }
+            ?: CalculationInputField.FTS
+        val ftsLabels = repository.getSetting("fts_labels")?.ifBlank { null } ?: "FTS"
+        val gsRateLabels = repository.getSetting("gs_rate_labels")?.ifBlank { null } ?: "G/S Rate"
         _state.update { current ->
             current.copy(
                 isLoading = false,
                 dashboard = repository.getDashboardSummary(),
                 conversations = repository.getConversations(),
+                destinations = repository.getDestinationConversations(),
                 approvalQueue = queue,
                 selectedApprovalId = current.selectedApprovalId
                     ?.takeIf { id -> queue.any { it.generatedMessageId == id } }
@@ -381,6 +609,12 @@ class RateFlowStore(
                 templates = repository.getTemplates(),
                 history = repository.getHistory(),
                 recentActivity = repository.getRecentActivity(),
+                authorizedDeviceId = authorizedDeviceId?.maskedDeviceBinding(),
+                authorizedWhatsAppPackage = authorizedWhatsAppPackage,
+                authorizationError = authorizationError,
+                calculationInputField = calculationInputField,
+                ftsLabels = ftsLabels,
+                gsRateLabels = gsRateLabels,
                 platformCapabilities = platformServices.capabilities(),
             )
         }
@@ -394,4 +628,16 @@ class RateFlowStore(
             _state.update { it.copy(isBusy = false, isLoading = false) }
         }
     }
+
+    private fun String.maskedDeviceBinding(): String {
+        if (length <= 12) return this
+        val prefix = take(8)
+        val suffix = takeLast(4)
+        return "$prefix...$suffix"
+    }
+
+    private fun String.toLabelList(default: List<String>): List<String> = split(',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .ifEmpty { default }
 }

@@ -7,12 +7,14 @@ import com.rateflow.data.repository.SqlDelightRateFlowRepository
 import com.rateflow.di.RateFlowComponent
 import com.rateflow.domain.workflow.IdGenerator
 import com.rateflow.platform.AndroidPlatformServices
+import com.rateflow.platform.PlatformServices
 import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 
 class AndroidRuntime private constructor(
     val component: RateFlowComponent,
     val repository: SqlDelightRateFlowRepository,
+    val platformServices: PlatformServices,
 ) {
     companion object {
         fun create(context: Context, scope: CoroutineScope): AndroidRuntime {
@@ -22,14 +24,16 @@ class AndroidRuntime private constructor(
                 name = "rateflow.db",
             )
             val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+            val platformServices = AndroidPlatformServices(context.applicationContext)
             return AndroidRuntime(
                 component = RateFlowComponent(
                     repository = repository,
                     idGenerator = AndroidIdGenerator(),
-                    platformServices = AndroidPlatformServices(context.applicationContext),
+                    platformServices = platformServices,
                     scope = scope,
                 ),
                 repository = repository,
+                platformServices = platformServices,
             )
         }
     }

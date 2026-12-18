@@ -50,7 +50,17 @@ import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.theme.RateFlowSpacing
 
-private val templateVariables = listOf("fts", "gs_rate", "transaction_type", "adjusted_rate", "date", "time")
+private val templateVariables = listOf(
+    "fts",
+    "gs_rate",
+    "transaction_type",
+    "adjusted_rate",
+    "buy_rate",
+    "sell_rate",
+    "source_name",
+    "date",
+    "time",
+)
 
 @Composable
 fun TemplatesScreen(
@@ -156,12 +166,14 @@ private fun TemplateEditor(
     var name by remember { mutableStateOf(template.name) }
     var content by remember { mutableStateOf(template.content) }
     var active by remember { mutableStateOf(template.isActive) }
+    var demonstrationOnly by remember { mutableStateOf(template.isDemonstration) }
     LaunchedEffect(template.id, template.version) {
         name = template.name
         content = template.content
         active = template.isActive
+        demonstrationOnly = template.isDemonstration
     }
-    val draft = template.copy(name = name, content = content, isActive = active)
+    val draft = template.copy(name = name, content = content, isActive = active, isDemonstration = demonstrationOnly)
     val validation = DeterministicTemplateEngine().validate(draft)
     val preview = DeterministicTemplateEngine().render(
         draft.copy(isActive = true),
@@ -169,7 +181,10 @@ private fun TemplateEditor(
             "fts" to "2650",
             "gs_rate" to "85.50",
             "transaction_type" to template.transactionType.name,
-            "adjusted_rate" to if (template.transactionType == TransactionType.BUY) "95.50" else "75.50",
+            "adjusted_rate" to if (template.transactionType == TransactionType.BUY) "9900.00" else "10100.00",
+            "buy_rate" to "9900.00",
+            "sell_rate" to "10100.00",
+            "source_name" to "Bullion Desk",
             "date" to "2026-12-13",
             "time" to "10:30",
         ),
@@ -183,9 +198,15 @@ private fun TemplateEditor(
                 Text("Template editor", style = MaterialTheme.typography.headlineMedium)
                 Text("Template v${template.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Active")
-                Switch(active, { active = it })
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Active")
+                    Switch(active, { active = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Demonstration")
+                    Switch(demonstrationOnly, { demonstrationOnly = it })
+                }
             }
         }
         OutlinedTextField(name, { name = it }, label = { Text("Template name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -221,9 +242,9 @@ private fun TemplateEditor(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
             Button(
-                onClick = { onSave(draft.copy(version = template.version + 1, isDemonstration = true)) },
+                onClick = { onSave(draft.copy(version = template.version + 1)) },
                 enabled = name.isNotBlank() && validation.issues.isEmpty(),
-            ) { Text("Save new version") }
+            ) { Text(if (demonstrationOnly) "Save demo version" else "Save production version") }
             OutlinedButton(onClick = { onDuplicate(template) }) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                 Text("Duplicate")

@@ -5,9 +5,12 @@ import com.rateflow.data.repository.PersistenceEvent
 import com.rateflow.data.repository.ProcessingDetailsRecord
 import com.rateflow.data.repository.RateFlowRepository
 import com.rateflow.domain.calculator.CalculationEngine
-import com.rateflow.domain.calculator.DemonstrationCalculationEngine
+import com.rateflow.domain.calculator.DeterministicCalculationEngine
+import com.rateflow.domain.format.formatEpochDate
+import com.rateflow.domain.format.formatEpochTime
 import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.domain.model.CalculationResult
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.ParseResult
 import com.rateflow.domain.model.ProcessingIssue
 import com.rateflow.domain.model.RawNotification
@@ -17,7 +20,7 @@ import com.rateflow.domain.parser.DemonstrationRateParser
 import com.rateflow.domain.parser.RateParser
 import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.domain.template.TemplateEngine
-import com.rateflow.domain.validator.DemonstrationValidator
+import com.rateflow.domain.validator.DeterministicValidator
 
 fun interface IdGenerator {
     fun create(prefix: String): String
@@ -69,6 +72,11 @@ data class WorkflowInput(
     val receivedAtEpochMillis: Long,
     val isDemonstration: Boolean,
     val isManualInput: Boolean,
+    val sourceDefaultTransactionType: TransactionType? = null,
+    val manualTransactionOverride: TransactionType? = null,
+    val calculationInputField: CalculationInputField = CalculationInputField.FTS,
+    val ftsLabels: List<String> = listOf("FTS"),
+    val gsRateLabels: List<String> = listOf("G/S Rate"),
     val retainRawContent: Boolean = false,
     val sourceNotificationKey: String? = null,
 )
@@ -88,21 +96,12 @@ data class WorkflowResult(
 class ProcessingWorkflow(
     private val repository: RateFlowRepository,
     private val idGenerator: IdGenerator,
-    private val parser: RateParser = DemonstrationRateParser(),
-    private val calculator: CalculationEngine = DemonstrationCalculationEngine(),
+    private val calculator: CalculationEngine = DeterministicCalculationEngine(),
     private val templateEngine: TemplateEngine = DeterministicTemplateEngine(),
     private val notificationNormalizer: NotificationNormalizer = NotificationNormalizer(),
-    private val productionRulesEnabled: Boolean = false,
 ) {
     suspend fun process(input: WorkflowInput): WorkflowResult {
         val stages = mutableListOf<WorkflowStageResult>()
-        if (!input.isDemonstration && !productionRulesEnabled) {
-            val issue = ProcessingIssue(
-                "PRODUCTION_RULES_DISABLED",
-                "Production processing is disabled until client-approved rules are configured.",
-            )
-            return terminalResult(WorkflowDisposition.PRODUCTION_RULES_DISABLED, issue, stages)
-        }
 
         val normalizedContent = if (input.isManualInput) {
             stages += success(ProcessingStage.SOURCE_VERIFICATION, "Manual test input is isolated from notifications.")
@@ -174,22 +173,85 @@ class ProcessingWorkflow(
         }
         stages += success(ProcessingStage.DUPLICATE_CHECK, "Notification fingerprint is new.")
 
+        val parser: RateParser = DemonstrationRateParser(
+            ftsLabels = input.ftsLabels,
+            gsRateLabels = input.gsRateLabels,
+        )
         val parseResult = parser.parse(normalizedContent)
+        val parseResultWithSide = applySourceDefaultSide(
+            parseResult = parseResult,
+            sourceDefault = input.sourceDefaultTransactionType,
+            manualOverride = input.manualTransactionOverride,
+        )
         stages += WorkflowStageResult(
             ProcessingStage.EXTRACTION,
-            parseResult.fts != null && parseResult.gsRate != null,
-            if (parseResult.fts != null && parseResult.gsRate != null) "Required rate fields extracted." else "Required fields are incomplete.",
+            parseResultWithSide.fts != null && parseResultWithSide.gsRate != null,
+            if (parseResultWithSide.fts != null && parseResultWithSide.gsRate != null) "Required rate fields extracted." else "Required fields are incomplete.",
         )
         stages += WorkflowStageResult(
             ProcessingStage.TRANSACTION_IDENTIFICATION,
-            parseResult.transactionType in setOf(TransactionType.BUY, TransactionType.SELL),
-            "Transaction classification: ${parseResult.transactionType.name}.",
+            parseResultWithSide.transactionType in setOf(TransactionType.BUY, TransactionType.SELL),
+            "Transaction classification: ${parseResultWithSide.transactionType.name}.",
         )
 
-        val rule = repository.getActiveCalculationRule(parseResult.transactionType)
-        val template = repository.getActiveTemplate(parseResult.transactionType)
-        val validator = DemonstrationValidator(rule?.decimalPrecision ?: 2)
-        val validation = validator.validate(parseResult, rule != null, template != null)
+        val rule = repository.getActiveCalculationRule(parseResultWithSide.transactionType)
+        val template = repository.getActiveTemplate(parseResultWithSide.transactionType)
+        val activeDestinations = repository.getDestinationConversations().filter { it.isActive }
+        val destinationIssues = mutableListOf<ProcessingIssue>()
+        val resolvedDestination = when (activeDestinations.size) {
+            1 -> activeDestinations.single()
+            0 -> {
+                destinationIssues += ProcessingIssue(
+                    "DESTINATION_NOT_CONFIGURED",
+                    "No active destination conversation is configured.",
+                )
+                null
+            }
+            else -> {
+                destinationIssues += ProcessingIssue(
+                    "DESTINATION_AMBIGUOUS",
+                    "Multiple active destinations are configured. Select one destination before processing.",
+                )
+                null
+            }
+        }
+        if (!input.isDemonstration && (rule?.isDemonstration == true || template?.isDemonstration == true)) {
+            val productionDisabled = ValidationResult(
+                listOf(
+                    ProcessingIssue(
+                        "PRODUCTION_RULES_DISABLED",
+                        "Only demonstration rules/templates are active for this transaction type.",
+                    ),
+                ),
+            )
+            persist(
+                notificationId = notificationId,
+                parsedRateId = idGenerator.create("parsed-rate"),
+                parseResult = parseResultWithSide,
+                validationId = idGenerator.create("validation"),
+                validation = productionDisabled,
+                timestamp = input.receivedAtEpochMillis,
+                stages = stages,
+            )
+            return WorkflowResult(
+                disposition = WorkflowDisposition.PRODUCTION_RULES_DISABLED,
+                approvalStatus = ApprovalStatus.INCOMPLETE,
+                parseResult = parseResultWithSide,
+                validationResult = productionDisabled,
+                calculationResult = null,
+                generatedMessage = null,
+                generatedMessageId = null,
+                issues = productionDisabled.issues,
+                stages = stages,
+            )
+        }
+        val validator = DeterministicValidator(rule?.decimalPrecision ?: 2)
+        val selectedInputValue = when (input.calculationInputField) {
+            CalculationInputField.FTS -> parseResultWithSide.fts
+            CalculationInputField.GS_RATE -> parseResultWithSide.gsRate
+        }
+        val validationBase = validator.validate(parseResultWithSide, rule != null, template != null, input.calculationInputField)
+        val validation = ValidationResult((validationBase.issues + destinationIssues).distinctBy { it.code })
         stages += WorkflowStageResult(
             ProcessingStage.VALIDATION,
             validation.isValid,
@@ -198,11 +260,16 @@ class ProcessingWorkflow(
 
         val parsedRateId = idGenerator.create("parsed-rate")
         val validationId = idGenerator.create("validation")
-        if (!validation.isValid || rule == null || template == null || parseResult.gsRate == null) {
+        if (!validation.isValid || rule == null || template == null || selectedInputValue == null) {
+            val incompleteStatus = if (requiresManualReview(validation)) {
+                ApprovalStatus.NEEDS_MANUAL_REVIEW
+            } else {
+                ApprovalStatus.INCOMPLETE
+            }
             persist(
                 notificationId,
                 parsedRateId,
-                parseResult,
+                parseResultWithSide,
                 validationId,
                 validation,
                 input.receivedAtEpochMillis,
@@ -210,8 +277,8 @@ class ProcessingWorkflow(
             )
             return WorkflowResult(
                 disposition = WorkflowDisposition.INCOMPLETE,
-                approvalStatus = ApprovalStatus.INCOMPLETE,
-                parseResult = parseResult,
+                approvalStatus = incompleteStatus,
+                parseResult = parseResultWithSide,
                 validationResult = validation,
                 calculationResult = null,
                 generatedMessage = null,
@@ -222,28 +289,38 @@ class ProcessingWorkflow(
         }
 
         val calculation = calculator.calculate(
-            parseResult.transactionType,
-            parseResult.gsRate,
+            inputField = input.calculationInputField,
+            parseResultWithSide.transactionType,
+            selectedInputValue,
             rule.adjustment,
             rule.decimalPrecision,
+            rule.roundingMode,
+            rule.name,
+            rule.version,
+            rule.isDemonstration,
         )
-        stages += success(ProcessingStage.CALCULATION, "Demonstration calculation completed with fixed-point arithmetic.")
+        stages += success(ProcessingStage.CALCULATION, "Calculation completed with fixed-point arithmetic.")
 
-        val rendered = templateEngine.render(
-            template,
-            parseResult.fields + mapOf(
-                "adjusted_rate" to calculation.value.toPlainString(),
-                "date" to input.receivedAtEpochMillis.toString(),
-                "time" to input.receivedAtEpochMillis.toString(),
-            ),
-        )
+        val templateValues = parseResultWithSide.fields.toMutableMap().apply {
+            put("transaction_type", parseResultWithSide.transactionType.name)
+            put("adjusted_rate", calculation.value.toPlainString())
+            put("date", formatEpochDate(input.receivedAtEpochMillis))
+            put("time", formatEpochTime(input.receivedAtEpochMillis))
+            input.conversationDisplayName?.takeIf { it.isNotBlank() }?.let { put("source_name", it) }
+            when (parseResultWithSide.transactionType) {
+                TransactionType.BUY -> put("buy_rate", calculation.value.toPlainString())
+                TransactionType.SELL -> put("sell_rate", calculation.value.toPlainString())
+                else -> Unit
+            }
+        }
+        val rendered = templateEngine.render(template, templateValues)
         if (!rendered.isValid || rendered.content == null) {
             val failedValidation = ValidationResult(validation.issues + rendered.issues)
             stages += WorkflowStageResult(ProcessingStage.MESSAGE_GENERATION, false, "Template rendering failed.")
             persist(
                 notificationId,
                 parsedRateId,
-                parseResult,
+                parseResultWithSide,
                 validationId,
                 failedValidation,
                 input.receivedAtEpochMillis,
@@ -256,7 +333,7 @@ class ProcessingWorkflow(
             return WorkflowResult(
                 WorkflowDisposition.PROCESSING_FAILED,
                 ApprovalStatus.PROCESSING_FAILED,
-                parseResult,
+                parseResultWithSide,
                 failedValidation,
                 calculation,
                 null,
@@ -270,29 +347,32 @@ class ProcessingWorkflow(
         val calculationId = idGenerator.create("calculation")
         val generatedMessageId = idGenerator.create("generated-message")
         val approvalId = idGenerator.create("approval")
+        val isDemonstrationRecord = input.isDemonstration || rule.isDemonstration || template.isDemonstration
         stages += success(ProcessingStage.PERSISTENCE, "Processing details saved locally.")
         stages += success(ProcessingStage.APPROVAL_QUEUE, "Generated message requires explicit approval.")
         persist(
-            notificationId,
-            parsedRateId,
-            parseResult,
-            validationId,
-            validation,
-            input.receivedAtEpochMillis,
-            stages,
-            rule,
-            calculationId,
-            calculation,
-            template,
-            generatedMessageId,
-            rendered.content,
-            approvalId,
-            ApprovalStatus.PENDING_APPROVAL,
+            notificationId = notificationId,
+            parsedRateId = parsedRateId,
+            parseResult = parseResultWithSide,
+            validationId = validationId,
+            validation = validation,
+            timestamp = input.receivedAtEpochMillis,
+            stages = stages,
+            rule = rule,
+            calculationId = calculationId,
+            calculation = calculation,
+            template = template,
+            generatedMessageId = generatedMessageId,
+            generatedMessage = rendered.content,
+            isDemonstrationRecord = isDemonstrationRecord,
+            approvalId = approvalId,
+            approvalStatus = ApprovalStatus.PENDING_APPROVAL,
+            destinationConversationId = resolvedDestination?.id,
         )
         return WorkflowResult(
             WorkflowDisposition.QUEUED_FOR_APPROVAL,
             ApprovalStatus.PENDING_APPROVAL,
-            parseResult,
+            parseResultWithSide,
             validation,
             calculation,
             rendered.content,
@@ -316,8 +396,10 @@ class ProcessingWorkflow(
         template: com.rateflow.domain.model.MessageTemplate? = null,
         generatedMessageId: String? = null,
         generatedMessage: String? = null,
+        isDemonstrationRecord: Boolean = true,
         approvalId: String? = null,
         approvalStatus: ApprovalStatus? = null,
+        destinationConversationId: String? = null,
     ) {
         repository.saveProcessingDetails(
             ProcessingDetailsRecord(
@@ -331,8 +413,10 @@ class ProcessingWorkflow(
                 calculationResultId = calculationId,
                 calculationResult = calculation,
                 template = template,
+                destinationConversationId = destinationConversationId,
                 generatedMessageId = generatedMessageId,
                 generatedMessage = generatedMessage,
+                isDemonstration = isDemonstrationRecord,
                 approvalId = approvalId,
                 approvalStatus = approvalStatus,
                 events = stages.map { stage ->
@@ -366,4 +450,69 @@ class ProcessingWorkflow(
     )
 
     private fun success(stage: ProcessingStage, detail: String) = WorkflowStageResult(stage, true, detail)
+
+    private fun requiresManualReview(validation: ValidationResult): Boolean {
+        val manualReviewCodes = setOf(
+            "UNKNOWN_TRANSACTION",
+            "AMBIGUOUS_TRANSACTION",
+            "INVALID_TRANSACTION",
+            "TRANSACTION_SIDE_CONFLICT",
+            "RULE_CONFLICT",
+            "MISSING_CALCULATION_INPUT",
+            "DESTINATION_AMBIGUOUS",
+        )
+        return validation.issues.any { issue -> issue.code in manualReviewCodes }
+    }
+
+    private fun applySourceDefaultSide(
+        parseResult: ParseResult,
+        sourceDefault: TransactionType?,
+        manualOverride: TransactionType?,
+    ): ParseResult {
+        val keywordSide = parseResult.transactionType
+        val sourceSide = sourceDefault?.takeIf { it == TransactionType.BUY || it == TransactionType.SELL }
+        val overrideSide = manualOverride?.takeIf { it == TransactionType.BUY || it == TransactionType.SELL }
+
+        val resolvedSide = when {
+            overrideSide != null -> overrideSide
+            keywordSide in setOf(TransactionType.BUY, TransactionType.SELL) && sourceSide == null -> keywordSide
+            keywordSide in setOf(TransactionType.BUY, TransactionType.SELL) && sourceSide == keywordSide -> keywordSide
+            keywordSide in setOf(TransactionType.BUY, TransactionType.SELL) && sourceSide != keywordSide -> TransactionType.AMBIGUOUS
+            sourceSide != null -> sourceSide
+            else -> keywordSide
+        }
+
+        val filteredIssues = parseResult.issues.filterNot { issue ->
+            resolvedSide in setOf(TransactionType.BUY, TransactionType.SELL) &&
+                issue.code in setOf("UNKNOWN_TRANSACTION", "AMBIGUOUS_TRANSACTION")
+        }.toMutableList()
+
+        if (overrideSide != null) {
+            filteredIssues.removeAll { issue ->
+                issue.code in setOf(
+                    "UNKNOWN_TRANSACTION",
+                    "AMBIGUOUS_TRANSACTION",
+                    "INVALID_TRANSACTION",
+                    "TRANSACTION_SIDE_CONFLICT",
+                )
+            }
+        }
+
+        if (keywordSide in setOf(TransactionType.BUY, TransactionType.SELL) &&
+            sourceSide != null &&
+            sourceSide != keywordSide
+            && overrideSide == null
+        ) {
+            filteredIssues += ProcessingIssue(
+                "TRANSACTION_SIDE_CONFLICT",
+                "Message keyword side and source default side conflict. Manual review is required.",
+            )
+        }
+
+        return parseResult.copy(
+            transactionType = resolvedSide,
+            fields = parseResult.fields + mapOf("transaction_type" to resolvedSide.name),
+            issues = filteredIssues.distinctBy { it.code },
+        )
+    }
 }

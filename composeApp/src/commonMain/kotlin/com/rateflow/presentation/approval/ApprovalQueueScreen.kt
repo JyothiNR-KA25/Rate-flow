@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rateflow.data.repository.ApprovalQueueItem
+import com.rateflow.domain.format.formatEpochMillisForDisplay
 import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
@@ -65,15 +66,15 @@ fun ApprovalQueueScreen(
     onReject: (String) -> Unit,
     onPrepare: () -> Unit,
     onConfirmSent: () -> Unit,
+    onStatusFilterChange: (ApprovalStatus?) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf<ApprovalStatus?>(null) }
     var transactionFilter by remember { mutableStateOf<TransactionType?>(null) }
     var mobileDetail by remember { mutableStateOf(false) }
     val selected = state.approvalQueue.firstOrNull { it.generatedMessageId == state.selectedApprovalId }
     val filtered = state.approvalQueue.filter { item ->
         (search.isBlank() || item.sourceConversation.contains(search, true) || item.generatedMessage.contains(search, true)) &&
-            (statusFilter == null || item.status == statusFilter) &&
+            (state.approvalStatusFilter == null || item.status == state.approvalStatusFilter) &&
             (transactionFilter == null || item.transactionType == transactionFilter)
     }
 
@@ -86,8 +87,8 @@ fun ApprovalQueueScreen(
                     filtered,
                     search,
                     { search = it },
-                    statusFilter,
-                    { statusFilter = it },
+                    state.approvalStatusFilter,
+                    onStatusFilterChange,
                     transactionFilter,
                     { transactionFilter = it },
                     onSelect,
@@ -113,8 +114,8 @@ fun ApprovalQueueScreen(
                 filtered,
                 search,
                 { search = it },
-                statusFilter,
-                { statusFilter = it },
+                state.approvalStatusFilter,
+                onStatusFilterChange,
                 transactionFilter,
                 { transactionFilter = it },
                 onSelect = {
@@ -148,10 +149,35 @@ private fun ApprovalList(
             PageHeader("Approval queue", "${state.dashboard.pendingApprovals} pending review")
             Spacer(Modifier.height(RateFlowSpacing.medium))
             SearchField(search, onSearch, "Search source or generated text", Modifier.fillMaxWidth())
+            if (statusFilter != null) {
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(RateFlowSpacing.small),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Active status filter: ${statusFilter.name.replace('_', ' ')}",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        TextButton(onClick = { onStatusFilter(null) }) { Text("Clear") }
+                    }
+                }
+            }
             Spacer(Modifier.height(RateFlowSpacing.small))
             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                 FilterChip(statusFilter == null, { onStatusFilter(null) }, label = { Text("All") })
                 FilterChip(statusFilter == ApprovalStatus.PENDING_APPROVAL, { onStatusFilter(ApprovalStatus.PENDING_APPROVAL) }, label = { Text("Pending") })
+                FilterChip(
+                    statusFilter == ApprovalStatus.NEEDS_MANUAL_REVIEW,
+                    { onStatusFilter(ApprovalStatus.NEEDS_MANUAL_REVIEW) },
+                    label = { Text("Manual review") },
+                )
                 FilterChip(statusFilter == ApprovalStatus.APPROVED, { onStatusFilter(ApprovalStatus.APPROVED) }, label = { Text("Approved") })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
@@ -217,6 +243,11 @@ private fun ApprovalDetail(
                 Column(Modifier.weight(1f)) {
                     Text(item.sourceConversation, style = MaterialTheme.typography.headlineMedium)
                     Text("Generated message review", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Created ${formatEpochMillisForDisplay(item.createdAtEpochMillis)} • Updated ${formatEpochMillisForDisplay(item.updatedAtEpochMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
             }
@@ -226,7 +257,7 @@ private fun ApprovalDetail(
                 Surface(color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(RateFlowSpacing.medium), horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                         Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                        Text("Demonstration record. WhatsApp handoff remains blocked even after approval.")
+                        Text("This record uses restricted configuration and requires rule/template review before handoff.")
                     }
                 }
             }
@@ -245,7 +276,13 @@ private fun ApprovalDetail(
             Spacer(Modifier.height(RateFlowSpacing.medium))
             LabeledValue("Rule", item.ruleName)
             Spacer(Modifier.height(RateFlowSpacing.small))
+            LabeledValue("Formula", "${item.calculationInputValue} × ${item.calculationFactor}")
+            Spacer(Modifier.height(RateFlowSpacing.small))
             LabeledValue("Calculated rate", item.calculatedValue)
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            LabeledValue("Rounding", "${item.roundingMode} (${item.decimalPrecision} decimals)")
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            LabeledValue("Destination", item.destinationLabel ?: "Unresolved destination")
         }
         item {
             SectionHeader("Generated message", "Template: ${item.templateName} v${item.templateVersion}")
@@ -258,19 +295,38 @@ private fun ApprovalDetail(
                 Text(item.generatedMessage, Modifier.padding(RateFlowSpacing.medium), style = MaterialTheme.typography.bodyLarge)
             }
         }
+        if (item.validationMessages.isNotBlank()) {
+            item {
+                Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f), shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(RateFlowSpacing.medium)) {
+                        Text("Validation warnings", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.height(RateFlowSpacing.small))
+                        Text(item.validationMessages, color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+            }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                Button(onClick = onApprove, enabled = item.status == ApprovalStatus.PENDING_APPROVAL) {
+                Button(
+                    onClick = onApprove,
+                    enabled = item.status in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.NEEDS_MANUAL_REVIEW),
+                ) {
                     Icon(Icons.Outlined.Check, contentDescription = null)
                     Text("Approve")
                 }
                 OutlinedButton(
                     onClick = { showRejectDialog = true },
-                    enabled = item.status in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.APPROVED),
+                    enabled = item.status in setOf(
+                        ApprovalStatus.PENDING_APPROVAL,
+                        ApprovalStatus.NEEDS_MANUAL_REVIEW,
+                        ApprovalStatus.APPROVED,
+                    ),
                 ) { Text("Reject") }
                 Button(
                     onClick = onPrepare,
-                    enabled = item.status == ApprovalStatus.APPROVED && !item.isDemonstration &&
+                    enabled = item.status == ApprovalStatus.APPROVED &&
+                        item.destinationConversationId != null &&
                         state.platformCapabilities.supportsWhatsAppPreparation,
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
@@ -278,7 +334,7 @@ private fun ApprovalDetail(
                 }
                 OutlinedButton(
                     onClick = onConfirmSent,
-                    enabled = item.status == ApprovalStatus.PREPARED_IN_WHATSAPP,
+                    enabled = item.status == ApprovalStatus.OPENED_IN_WHATSAPP || item.status == ApprovalStatus.PREPARED_IN_WHATSAPP,
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null)
                     Text("Confirm sent")
@@ -306,7 +362,11 @@ private fun ApprovalDetail(
 
 private fun statusTone(status: ApprovalStatus): StatusTone = when (status) {
     ApprovalStatus.APPROVED, ApprovalStatus.USER_CONFIRMED_SENT -> StatusTone.SUCCESS
-    ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.PREPARED_IN_WHATSAPP -> StatusTone.WARNING
+    ApprovalStatus.PENDING_APPROVAL,
+    ApprovalStatus.NEEDS_MANUAL_REVIEW,
+    ApprovalStatus.OPENED_IN_WHATSAPP,
+    ApprovalStatus.PREPARED_IN_WHATSAPP
+    -> StatusTone.WARNING
     ApprovalStatus.REJECTED, ApprovalStatus.PROCESSING_FAILED -> StatusTone.ERROR
     ApprovalStatus.INCOMPLETE -> StatusTone.NEUTRAL
 }

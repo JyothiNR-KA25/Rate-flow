@@ -17,28 +17,43 @@ class ApprovalSafetyTest {
     fun supportsApprovalRejectionAndContentInvalidation() {
         assertEquals(
             ApprovalStatus.APPROVED,
-            stateMachine.transition(ApprovalStatus.PENDING_APPROVAL, ApprovalEvent.APPROVE, false).status,
+            stateMachine.transition(ApprovalStatus.PENDING_APPROVAL, ApprovalEvent.APPROVE).status,
+        )
+        assertEquals(
+            ApprovalStatus.APPROVED,
+            stateMachine.transition(ApprovalStatus.NEEDS_MANUAL_REVIEW, ApprovalEvent.APPROVE).status,
         )
         assertEquals(
             ApprovalStatus.REJECTED,
-            stateMachine.transition(ApprovalStatus.PENDING_APPROVAL, ApprovalEvent.REJECT, false).status,
+            stateMachine.transition(ApprovalStatus.PENDING_APPROVAL, ApprovalEvent.REJECT).status,
         )
         assertEquals(
             ApprovalStatus.PENDING_APPROVAL,
-            stateMachine.transition(ApprovalStatus.APPROVED, ApprovalEvent.CONTENT_CHANGED, false).status,
+            stateMachine.transition(ApprovalStatus.APPROVED, ApprovalEvent.CONTENT_CHANGED).status,
         )
     }
 
     @Test
     fun rejectsInvalidStateTransitions() {
-        val result = stateMachine.transition(ApprovalStatus.REJECTED, ApprovalEvent.PREPARE_IN_WHATSAPP, false)
+        val result = stateMachine.transition(ApprovalStatus.REJECTED, ApprovalEvent.PREPARE_IN_WHATSAPP)
 
         assertFalse(result.isAllowed)
         assertEquals(ApprovalStatus.REJECTED, result.status)
     }
 
     @Test
-    fun blocksDemoUnapprovedIncompleteAndOriginalMessages() {
+    fun usesOpenedInWhatsAppBeforeUserConfirmation() {
+        val opened = stateMachine.transition(ApprovalStatus.APPROVED, ApprovalEvent.PREPARE_IN_WHATSAPP)
+        val confirmed = stateMachine.transition(ApprovalStatus.OPENED_IN_WHATSAPP, ApprovalEvent.CONFIRM_SENT)
+
+        assertTrue(opened.isAllowed)
+        assertEquals(ApprovalStatus.OPENED_IN_WHATSAPP, opened.status)
+        assertTrue(confirmed.isAllowed)
+        assertEquals(ApprovalStatus.USER_CONFIRMED_SENT, confirmed.status)
+    }
+
+    @Test
+    fun blocksUnapprovedIncompleteAndOriginalMessages() {
         val policy = SendingEligibilityPolicy()
         val base = HandoffRequest(
             approvalStatus = ApprovalStatus.APPROVED,
@@ -49,7 +64,6 @@ class ApprovalSafetyTest {
         )
 
         assertTrue(policy.evaluate(base).isEligible)
-        assertFalse(policy.evaluate(base.copy(isDemonstration = true)).isEligible)
         assertFalse(policy.evaluate(base.copy(approvalStatus = ApprovalStatus.PENDING_APPROVAL)).isEligible)
         assertFalse(policy.evaluate(base.copy(isValidationValid = false)).isEligible)
         assertFalse(policy.evaluate(base.copy(generatedMessage = checkNotNull(base.originalMessage))).isEligible)

@@ -1,6 +1,7 @@
 package com.rateflow.domain.validator
 
 import com.rateflow.domain.model.ParseResult
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.ProcessingIssue
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.domain.model.ValidationResult
@@ -10,28 +11,38 @@ interface RateValidator {
         parseResult: ParseResult,
         hasCalculationRule: Boolean,
         hasTemplate: Boolean,
+        calculationInputField: CalculationInputField,
     ): ValidationResult
 }
 
-class DemonstrationValidator(
+class DeterministicValidator(
     private val decimalPrecision: Int,
 ) : RateValidator {
     override fun validate(
         parseResult: ParseResult,
         hasCalculationRule: Boolean,
         hasTemplate: Boolean,
+        calculationInputField: CalculationInputField,
     ): ValidationResult {
         val issues = parseResult.issues.toMutableList()
         if (parseResult.fts == null && issues.none { it.code.contains("FTS") }) {
             issues += ProcessingIssue("MISSING_FTS", "FTS is required.")
         }
-        if (parseResult.gsRate == null && issues.none { it.code.contains("GS_RATE") }) {
+        val gsRateRequired = calculationInputField == CalculationInputField.GS_RATE
+        if (gsRateRequired && parseResult.gsRate == null && issues.none { it.code.contains("GS_RATE") }) {
             issues += ProcessingIssue("MISSING_GS_RATE", "G/S Rate is required.")
         }
-        if (parseResult.gsRate != null && parseResult.gsRate.scale > decimalPrecision) {
+        val selectedInput = when (calculationInputField) {
+            CalculationInputField.FTS -> parseResult.fts
+            CalculationInputField.GS_RATE -> parseResult.gsRate
+        }
+        if (selectedInput == null) {
+            issues += ProcessingIssue("MISSING_CALCULATION_INPUT", "Selected calculation input field is unavailable.")
+        }
+        if (selectedInput != null && selectedInput.scale > decimalPrecision) {
             issues += ProcessingIssue(
                 "INVALID_PRECISION",
-                "G/S Rate must use no more than $decimalPrecision decimal places.",
+                "Calculation input must use no more than $decimalPrecision decimal places.",
             )
         }
         if (parseResult.transactionType !in setOf(TransactionType.BUY, TransactionType.SELL)) {

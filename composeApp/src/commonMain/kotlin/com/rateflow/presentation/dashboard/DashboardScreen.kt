@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rateflow.domain.format.formatEpochMillisForDisplay
+import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.presentation.AppDestination
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
@@ -50,7 +53,21 @@ fun DashboardScreen(
     state: RateFlowUiState,
     onNavigate: (AppDestination) -> Unit,
     onSelectApproval: (String) -> Unit,
+    onOpenHistoryFiltered: (String?) -> Unit,
+    onOpenApprovalsFiltered: (ApprovalStatus?) -> Unit,
 ) {
+    val manualReviewCount = state.history.count { it.status == "NEEDS_MANUAL_REVIEW" }
+    val incompleteCount = state.history.count { it.status == "INCOMPLETE" }
+    val unresolvedWithoutRawCount = state.history.count { item ->
+        (item.status == "NEEDS_MANUAL_REVIEW" || item.status == "INCOMPLETE") && item.contentRetained.isNullOrBlank()
+    }
+    val pendingReviewCount = state.approvalQueue.count { item ->
+        item.status == ApprovalStatus.PENDING_APPROVAL || item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW
+    }
+    val queueManualReviewCount = state.approvalQueue.count { item -> item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW }
+    val queueOpenedCount = state.approvalQueue.count { item ->
+        item.status == ApprovalStatus.OPENED_IN_WHATSAPP || item.status == ApprovalStatus.PREPARED_IN_WHATSAPP
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(RateFlowSpacing.large),
         verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
@@ -59,7 +76,13 @@ fun DashboardScreen(
             PageHeader(
                 title = "Dashboard",
                 subtitle = "Local processing and approval activity",
-                trailing = { StatusBadge("DEMONSTRATION MODE", StatusTone.WARNING) },
+                trailing = {
+                    if (state.productionProcessingEnabled) {
+                        StatusBadge("PRODUCTION MODE", StatusTone.SUCCESS)
+                    } else {
+                        StatusBadge("DEMONSTRATION MODE", StatusTone.WARNING)
+                    }
+                },
             )
         }
         item {
@@ -88,6 +111,61 @@ fun DashboardScreen(
                         if (state.platformCapabilities.notificationListenerConnected) "LISTENER CONNECTED" else state.platformCapabilities.platformName.uppercase(),
                         if (state.platformCapabilities.notificationListenerConnected) StatusTone.SUCCESS else StatusTone.INFORMATION,
                     )
+                }
+            }
+        }
+        if (manualReviewCount > 0 || incompleteCount > 0) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.62f)),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(RateFlowSpacing.medium),
+                        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Attention required", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        Text(
+                            "$manualReviewCount manual-review items, $incompleteCount incomplete items, $pendingReviewCount approval-queue items pending review.",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        if (queueManualReviewCount > 0 || queueOpenedCount > 0) {
+                            Text(
+                                "$queueManualReviewCount queue items need manual-review decision, $queueOpenedCount queue items are opened in WhatsApp awaiting user confirmation.",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (unresolvedWithoutRawCount > 0) {
+                            Text(
+                                "$unresolvedWithoutRawCount unresolved items cannot be reprocessed because raw notification content was not retained.",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            Button(onClick = { onOpenHistoryFiltered("NEEDS_MANUAL_REVIEW") }) { Text("Manual review") }
+                            OutlinedButton(onClick = { onOpenHistoryFiltered("INCOMPLETE") }) { Text("Incomplete") }
+                            OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) { Text("Open approvals") }
+                            if (queueManualReviewCount > 0) {
+                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) }) {
+                                    Text("Queue manual review")
+                                }
+                            }
+                            if (queueOpenedCount > 0) {
+                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) }) {
+                                    Text("WhatsApp opened")
+                                }
+                            }
+                            if (unresolvedWithoutRawCount > 0) {
+                                OutlinedButton(onClick = { onNavigate(AppDestination.SETTINGS) }) { Text("Update retention") }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -135,7 +213,7 @@ fun DashboardScreen(
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null)
                     Text("Run test")
                 }
-                OutlinedButton(onClick = { onNavigate(AppDestination.APPROVALS) }) {
+                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) {
                     Text("Open approval queue")
                 }
             }
@@ -154,7 +232,7 @@ fun DashboardScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
                         onSelectApproval(item.generatedMessageId)
-                        onNavigate(AppDestination.APPROVALS)
+                        onOpenApprovalsFiltered(null)
                     },
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -173,6 +251,12 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                            Text(
+                                formatEpochMillisForDisplay(item.createdAtEpochMillis),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         StatusBadge(item.status.name.replace('_', ' '), StatusTone.WARNING)
                     }
@@ -188,6 +272,11 @@ fun DashboardScreen(
                     Column(Modifier.weight(1f)) {
                         Text(activity.stage.replace('_', ' '), style = MaterialTheme.typography.labelLarge)
                         Text(activity.detail.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            formatEpochMillisForDisplay(activity.occurredAtEpochMillis),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     StatusBadge(activity.status, if (activity.status == "SUCCEEDED") StatusTone.SUCCESS else StatusTone.ERROR)
                 }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.ThemePreference
 import com.rateflow.presentation.components.PageHeader
@@ -49,15 +50,20 @@ import com.rateflow.theme.RateFlowSpacing
 fun SettingsScreen(
     state: RateFlowUiState,
     onSetMonitoring: (Boolean) -> Unit,
+    onSetProductionProcessing: (Boolean) -> Unit,
+    onSetCalculationInputField: (CalculationInputField) -> Unit,
+    onSetExtractionLabels: (String, String) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRefreshCapabilities: () -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
     onSetRetentionDays: (Int) -> Unit,
     onSetRetainRaw: (Boolean) -> Unit,
-    onRestoreDemo: () -> Unit,
+    onRestoreDefaults: () -> Unit,
     onClearData: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    var ftsLabels by remember(state.ftsLabels) { mutableStateOf(state.ftsLabels) }
+    var gsRateLabels by remember(state.gsRateLabels) { mutableStateOf(state.gsRateLabels) }
     LazyColumn(
         modifier = Modifier.padding(RateFlowSpacing.large),
         verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
@@ -83,6 +89,76 @@ fun SettingsScreen(
                         if (state.platformCapabilities.notificationAccessGranted) StatusTone.SUCCESS else StatusTone.INFORMATION,
                     )
                 }
+            }
+        }
+        item {
+            SettingsCard(Icons.Outlined.Settings, "Processing mode") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Enable production processing", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Production processing is required for client operation and stays enabled.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(state.productionProcessingEnabled, onSetProductionProcessing, enabled = false)
+                }
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                Text(
+                    "Client mode is ON. Review approvals before opening WhatsApp.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                Text("Authorized device", style = MaterialTheme.typography.titleMedium)
+                Text(state.authorizedDeviceId ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                Text("Authorized WhatsApp profile", style = MaterialTheme.typography.titleMedium)
+                Text(state.authorizedWhatsAppPackage ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.authorizationError?.let { message ->
+                    Spacer(Modifier.height(RateFlowSpacing.small))
+                    Text(
+                        "Authorization alert: $message",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        item {
+            SettingsCard(Icons.Outlined.Settings, "Extraction and calculation input") {
+                Text("Calculation input field", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                    FilterChip(
+                        selected = state.calculationInputField == CalculationInputField.FTS,
+                        onClick = { onSetCalculationInputField(CalculationInputField.FTS) },
+                        label = { Text("FTS") },
+                    )
+                    FilterChip(
+                        selected = state.calculationInputField == CalculationInputField.GS_RATE,
+                        onClick = { onSetCalculationInputField(CalculationInputField.GS_RATE) },
+                        label = { Text("G/S Rate") },
+                    )
+                }
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                Text("FTS labels (comma-separated)", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                androidx.compose.material3.OutlinedTextField(
+                    value = ftsLabels,
+                    onValueChange = { ftsLabels = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                Text("G/S Rate labels (comma-separated)", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                androidx.compose.material3.OutlinedTextField(
+                    value = gsRateLabels,
+                    onValueChange = { gsRateLabels = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                OutlinedButton(onClick = { onSetExtractionLabels(ftsLabels, gsRateLabels) }) { Text("Save extraction settings") }
             }
         }
         item {
@@ -129,13 +205,13 @@ fun SettingsScreen(
             SettingsCard(Icons.Outlined.Restore, "Business rule configuration") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Production rules unavailable", style = MaterialTheme.typography.titleMedium)
-                        Text("Temporary BUY +10 and SELL -10 rules are demonstration-only.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Production requires approved configuration", style = MaterialTheme.typography.titleMedium)
+                        Text("Default formulas are BUY = FTS × 0.99 and SELL = FTS × 1.01. Update only with approved changes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     StatusBadge("PENDING CLIENT RULES", StatusTone.WARNING)
                 }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                OutlinedButton(onClick = onRestoreDemo) { Text("Restore demonstration configuration") }
+                OutlinedButton(onClick = onRestoreDefaults) { Text("Restore default configuration") }
             }
         }
         item {

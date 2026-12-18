@@ -10,12 +10,19 @@ enum class TransactionType {
     AMBIGUOUS,
 }
 
+enum class CalculationInputField {
+    FTS,
+    GS_RATE,
+}
+
 enum class ApprovalStatus {
     PENDING_APPROVAL,
+    NEEDS_MANUAL_REVIEW,
     APPROVED,
     REJECTED,
     INCOMPLETE,
     PROCESSING_FAILED,
+    OPENED_IN_WHATSAPP,
     PREPARED_IN_WHATSAPP,
     USER_CONFIRMED_SENT,
 }
@@ -141,9 +148,11 @@ data class ValidationResult(
 }
 
 data class CalculationResult(
+    val inputField: CalculationInputField,
     val originalValue: FixedDecimal,
-    val adjustment: FixedDecimal,
+    val factor: FixedDecimal,
     val value: FixedDecimal,
+    val formula: String,
     val transactionType: TransactionType,
     val ruleName: String,
     val ruleVersion: Int,
@@ -184,7 +193,17 @@ data class MonitoredConversation(
     val displayName: String,
     val type: ConversationType,
     val isEnabled: Boolean,
+    val defaultTransactionType: TransactionType?,
     val lastObservedAtEpochMillis: Long?,
+)
+
+data class DestinationConversation(
+    val id: String,
+    val label: String,
+    val displayName: String,
+    val type: ConversationType,
+    val isActive: Boolean,
+    val lastSelectedAtEpochMillis: Long?,
 )
 
 data class RawNotification(

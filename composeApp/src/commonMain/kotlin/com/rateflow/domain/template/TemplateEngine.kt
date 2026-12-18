@@ -15,11 +15,14 @@ class DeterministicTemplateEngine(
         "gs_rate",
         "transaction_type",
         "adjusted_rate",
+        "buy_rate",
+        "sell_rate",
+        "source_name",
         "date",
         "time",
     ),
 ) : TemplateEngine {
-    private val variablePattern = Regex("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}")
+    private val variablePattern = Regex("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}|\\{\\s*([a-zA-Z0-9_]+)\\s*\\}")
 
     override fun validate(template: MessageTemplate): TemplateResult {
         val issues = mutableListOf<ProcessingIssue>()
@@ -31,7 +34,7 @@ class DeterministicTemplateEngine(
         }
 
         variablePattern.findAll(template.content).forEach { match ->
-            val variable = match.groupValues[1]
+            val variable = variableName(match)
             if (variable == "original_message") {
                 issues += ProcessingIssue(
                     "FORBIDDEN_VARIABLE",
@@ -48,14 +51,18 @@ class DeterministicTemplateEngine(
         val validation = validate(template)
         if (!validation.isValid) return validation
 
+        val normalizedValues = values.mapKeys { (key, _) -> key.lowercase() }
         val issues = mutableListOf<ProcessingIssue>()
         val rendered = variablePattern.replace(template.content) { match ->
-            val variable = match.groupValues[1]
-            values[variable] ?: run {
+            val variable = variableName(match)
+            normalizedValues[variable] ?: run {
                 issues += ProcessingIssue("UNRESOLVED_VARIABLE", "No value was supplied for $variable.")
                 match.value
             }
         }
         return TemplateResult(if (issues.isEmpty()) rendered else null, issues.distinctBy { it.message })
     }
+
+    private fun variableName(match: MatchResult): String =
+        (match.groupValues[1].ifBlank { match.groupValues[2] }).trim().lowercase()
 }

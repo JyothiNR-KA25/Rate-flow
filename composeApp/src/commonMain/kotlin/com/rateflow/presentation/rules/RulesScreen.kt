@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +47,13 @@ import com.rateflow.presentation.components.PageHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.theme.RateFlowSpacing
+import java.math.RoundingMode
 
 @Composable
-fun RulesScreen(state: RateFlowUiState, onSave: (CalculationRuleDefinition, String, Int) -> Unit) {
+fun RulesScreen(
+    state: RateFlowUiState,
+    onSave: (CalculationRuleDefinition, String, Int, Boolean) -> Unit,
+) {
     var selectedId by remember { mutableStateOf(state.calculationRules.firstOrNull()?.id) }
     val selected = state.calculationRules.firstOrNull { it.id == selectedId } ?: state.calculationRules.firstOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -60,7 +65,7 @@ fun RulesScreen(state: RateFlowUiState, onSave: (CalculationRuleDefinition, Stri
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
-                item { PageHeader("Calculation rules", "Temporary demonstration strategies; production activation is disabled") }
+                item { PageHeader("Calculation rules", "Versioned deterministic strategies for BUY and SELL processing") }
                 items(state.calculationRules, key = { it.id }) { rule ->
                     RuleListItem(rule, selected?.id == rule.id) { selectedId = rule.id }
                 }
@@ -74,7 +79,7 @@ fun RulesScreen(state: RateFlowUiState, onSave: (CalculationRuleDefinition, Stri
 private fun RuleList(state: RateFlowUiState, selectedId: String?, onSelect: (String) -> Unit, modifier: Modifier) {
     LazyColumn(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
         item {
-            PageHeader("Calculation rules", "Production formulas are not configured")
+            PageHeader("Calculation rules", "Only active rules are applied to new records")
             Spacer(Modifier.height(RateFlowSpacing.medium))
         }
         if (state.calculationRules.isEmpty()) {
@@ -101,7 +106,7 @@ private fun RuleListItem(rule: CalculationRuleDefinition, selected: Boolean, onC
                 StatusBadge(rule.transactionType.name, if (rule.transactionType == TransactionType.BUY) StatusTone.SUCCESS else StatusTone.INFORMATION)
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Text("Adjustment ${rule.adjustment.toPlainString()}  •  v${rule.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Factor ${rule.adjustment.toPlainString()}  •  v${rule.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -109,35 +114,51 @@ private fun RuleListItem(rule: CalculationRuleDefinition, selected: Boolean, onC
 @Composable
 private fun RuleEditor(
     rule: CalculationRuleDefinition?,
-    onSave: (CalculationRuleDefinition, String, Int) -> Unit,
+    onSave: (CalculationRuleDefinition, String, Int, Boolean) -> Unit,
     modifier: Modifier,
     includeHeader: Boolean = true,
 ) {
     if (rule == null) {
-        EmptyState(Icons.Outlined.Calculate, "Select a rule", "Choose a demonstration rule to inspect and test it.", modifier)
+        EmptyState(Icons.Outlined.Calculate, "Select a rule", "Choose a rule to inspect and test it.", modifier)
         return
     }
     var adjustment by remember { mutableStateOf(rule.adjustment.toPlainString()) }
     var precision by remember { mutableStateOf(rule.decimalPrecision) }
+    var demonstrationOnly by remember { mutableStateOf(rule.isDemonstration) }
     LaunchedEffect(rule.id, rule.version) {
         adjustment = rule.adjustment.toPlainString()
         precision = rule.decimalPrecision
+        demonstrationOnly = rule.isDemonstration
     }
     val preview = runCatching {
-        val original = FixedDecimal.parse("85.50")
-        val delta = FixedDecimal.parse(adjustment)
-        (if (rule.transactionType == TransactionType.BUY) original + delta else original - delta)
+        val original = FixedDecimal.parse("10000")
+        val factor = FixedDecimal.parse(adjustment)
+        val rounded = (original.toPlainString().toBigDecimal() * factor.toPlainString().toBigDecimal())
+            .setScale(precision, RoundingMode.HALF_UP)
+        FixedDecimal.parse(rounded.toPlainString())
             .rounded(precision)
             .toPlainString()
     }.getOrNull()
 
     Column(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
-        if (includeHeader) PageHeader(rule.name, "Rule version ${rule.version}", trailing = { StatusBadge("DEMONSTRATION", StatusTone.WARNING) })
+        if (includeHeader) {
+            PageHeader(
+                rule.name,
+                "Rule version ${rule.version}",
+                trailing = {
+                    if (demonstrationOnly) {
+                        StatusBadge("DEMONSTRATION", StatusTone.WARNING)
+                    } else {
+                        StatusBadge("PRODUCTION", StatusTone.SUCCESS)
+                    }
+                },
+            )
+        }
         OutlinedTextField(
             value = adjustment,
             onValueChange = { adjustment = it },
-            label = { Text("Adjustment value") },
-            supportingText = { Text(if (rule.transactionType == TransactionType.BUY) "Added to the source rate" else "Subtracted from the source rate") },
+            label = { Text("Formula factor") },
+            supportingText = { Text(if (rule.transactionType == TransactionType.BUY) "BUY uses FTS × factor" else "SELL uses FTS × factor") },
             singleLine = true,
         )
         Column {
@@ -148,6 +169,16 @@ private fun RuleEditor(
                 IconButton(onClick = { precision = (precision + 1).coerceAtMost(6) }) { Icon(Icons.Outlined.Add, "Increase precision") }
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("Demonstration-only rule", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Keep enabled for dry-run/testing behavior. Disable only for client-approved production formulas.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = demonstrationOnly, onCheckedChange = { demonstrationOnly = it })
+        }
         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(RateFlowSpacing.medium)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
@@ -155,14 +186,20 @@ private fun RuleEditor(
                     Text("Test calculation", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                LabeledValue("Original sample rate", "85.50")
+                LabeledValue("Original sample FTS", "10000")
                 Spacer(Modifier.height(RateFlowSpacing.small))
                 LabeledValue("Result", preview ?: "Invalid adjustment")
             }
         }
-        Button(onClick = { onSave(rule, adjustment, precision) }, enabled = preview != null) { Text("Save demonstration rule") }
+        Button(onClick = { onSave(rule, adjustment, precision, demonstrationOnly) }, enabled = preview != null) {
+            Text(if (demonstrationOnly) "Save demonstration rule" else "Save production rule")
+        }
         Text(
-            "Saving this rule does not enable production processing or sending.",
+            if (demonstrationOnly) {
+                "Demonstration rules remain blocked from WhatsApp handoff."
+            } else {
+                "Production rules still require approval queue review before WhatsApp handoff."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

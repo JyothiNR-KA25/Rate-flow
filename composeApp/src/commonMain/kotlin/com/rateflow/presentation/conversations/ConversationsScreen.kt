@@ -34,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rateflow.domain.format.formatEpochMillisForDisplay
 import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
@@ -47,7 +49,8 @@ import com.rateflow.theme.RateFlowSpacing
 fun ConversationsScreen(
     state: RateFlowUiState,
     onToggle: (String, Boolean) -> Unit,
-    onAdd: (String, ConversationType) -> Unit,
+    onSetDefaultSide: (String, TransactionType?) -> Unit,
+    onAdd: (String, ConversationType, TransactionType?) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<ConversationType?>(null) }
@@ -82,6 +85,12 @@ fun ConversationsScreen(
                 FilterChip(selected = filter == ConversationType.GROUP, onClick = { filter = ConversationType.GROUP }, label = { Text("Groups") })
                 FilterChip(selected = filter == ConversationType.INDIVIDUAL, onClick = { filter = ConversationType.INDIVIDUAL }, label = { Text("Individuals") })
             }
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            Text(
+                "Some notifications expose only display names. Verify identity before enabling monitoring.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         if (filtered.isEmpty()) {
             item {
@@ -121,8 +130,26 @@ fun ConversationsScreen(
                                 StatusBadge(if (conversation.isEnabled) "MONITORED" else "IGNORED", if (conversation.isEnabled) StatusTone.SUCCESS else StatusTone.NEUTRAL)
                             }
                             Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.xSmall)) {
+                                FilterChip(
+                                    selected = conversation.defaultTransactionType == null,
+                                    onClick = { onSetDefaultSide(conversation.id, null) },
+                                    label = { Text("Side: Auto") },
+                                )
+                                FilterChip(
+                                    selected = conversation.defaultTransactionType == TransactionType.BUY,
+                                    onClick = { onSetDefaultSide(conversation.id, TransactionType.BUY) },
+                                    label = { Text("BUY") },
+                                )
+                                FilterChip(
+                                    selected = conversation.defaultTransactionType == TransactionType.SELL,
+                                    onClick = { onSetDefaultSide(conversation.id, TransactionType.SELL) },
+                                    label = { Text("SELL") },
+                                )
+                            }
+                            Spacer(Modifier.height(RateFlowSpacing.xSmall))
                             Text(
-                                conversation.lastObservedAtEpochMillis?.let { "Last observed: $it" }
+                                conversation.lastObservedAtEpochMillis?.let { "Last observed: ${formatEpochMillisForDisplay(it)}" }
                                     ?: "No verified notification observed yet",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -141,8 +168,8 @@ fun ConversationsScreen(
     if (showAddDialog) {
         AddConversationDialog(
             onDismiss = { showAddDialog = false },
-            onAdd = { name, type ->
-                onAdd(name, type)
+            onAdd = { name, type, defaultSide ->
+                onAdd(name, type, defaultSide)
                 showAddDialog = false
             },
         )
@@ -150,9 +177,13 @@ fun ConversationsScreen(
 }
 
 @Composable
-private fun AddConversationDialog(onDismiss: () -> Unit, onAdd: (String, ConversationType) -> Unit) {
+private fun AddConversationDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, ConversationType, TransactionType?) -> Unit,
+) {
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(ConversationType.GROUP) }
+    var defaultSide by remember { mutableStateOf<TransactionType?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Configure conversation") },
@@ -164,9 +195,14 @@ private fun AddConversationDialog(onDismiss: () -> Unit, onAdd: (String, Convers
                     FilterChip(selected = type == ConversationType.GROUP, onClick = { type = ConversationType.GROUP }, label = { Text("Group") })
                     FilterChip(selected = type == ConversationType.INDIVIDUAL, onClick = { type = ConversationType.INDIVIDUAL }, label = { Text("Individual") })
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                    FilterChip(selected = defaultSide == null, onClick = { defaultSide = null }, label = { Text("Side auto") })
+                    FilterChip(selected = defaultSide == TransactionType.BUY, onClick = { defaultSide = TransactionType.BUY }, label = { Text("Default BUY") })
+                    FilterChip(selected = defaultSide == TransactionType.SELL, onClick = { defaultSide = TransactionType.SELL }, label = { Text("Default SELL") })
+                }
             }
         },
-        confirmButton = { Button(onClick = { onAdd(name, type) }, enabled = name.isNotBlank()) { Text("Add disabled") } },
+        confirmButton = { Button(onClick = { onAdd(name, type, defaultSide) }, enabled = name.isNotBlank()) { Text("Add disabled") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

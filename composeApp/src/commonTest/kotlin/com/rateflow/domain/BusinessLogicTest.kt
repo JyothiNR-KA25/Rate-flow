@@ -1,12 +1,13 @@
 package com.rateflow.domain
 
-import com.rateflow.domain.calculator.DemonstrationCalculationEngine
+import com.rateflow.domain.calculator.DeterministicCalculationEngine
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.FixedDecimal
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.domain.parser.DemonstrationRateParser
 import com.rateflow.domain.template.DeterministicTemplateEngine
-import com.rateflow.domain.validator.DemonstrationValidator
+import com.rateflow.domain.validator.DeterministicValidator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,25 +79,59 @@ class BusinessLogicTest {
 
     @Test
     fun appliesDemoCalculationWithExactDecimalPrecision() {
-        val engine = DemonstrationCalculationEngine()
-        val original = FixedDecimal.parse("85.50")
-        val adjustment = FixedDecimal.parse("10")
+        val engine = DeterministicCalculationEngine()
+        val original = FixedDecimal.parse("10000")
+        val buyFactor = FixedDecimal.parse("0.99")
+        val sellFactor = FixedDecimal.parse("1.01")
 
-        assertEquals("95.50", engine.calculate(TransactionType.BUY, original, adjustment, 2).value.toPlainString())
-        assertEquals("75.50", engine.calculate(TransactionType.SELL, original, adjustment, 2).value.toPlainString())
+        assertEquals(
+            "9900.00",
+            engine.calculate(
+                CalculationInputField.FTS,
+                TransactionType.BUY,
+                original,
+                buyFactor,
+                2,
+                "HALF_UP",
+                "BUY × 0.99",
+                1,
+                false,
+            ).value.toPlainString(),
+        )
+        assertEquals(
+            "10100.00",
+            engine.calculate(
+                CalculationInputField.FTS,
+                TransactionType.SELL,
+                original,
+                sellFactor,
+                2,
+                "HALF_UP",
+                "SELL × 1.01",
+                1,
+                false,
+            ).value.toPlainString(),
+        )
         assertEquals("85.56", FixedDecimal.parse("85.555").rounded(2).toPlainString())
     }
 
     @Test
     fun validatesRequiredFieldsPrecisionRuleAndTemplate() {
-        val validator = DemonstrationValidator(decimalPrecision = 2)
+        val validator = DeterministicValidator(decimalPrecision = 2)
         val valid = parser.parse("FTS: 2650\nG/S Rate: 85.50\nSELL")
         val excessivePrecision = parser.parse("FTS: 2650\nG/S Rate: 85.555\nSELL")
 
-        assertTrue(validator.validate(valid, hasCalculationRule = true, hasTemplate = true).isValid)
-        assertFalse(validator.validate(excessivePrecision, true, true).isValid)
-        assertFalse(validator.validate(valid, hasCalculationRule = false, hasTemplate = true).isValid)
-        assertFalse(validator.validate(valid, hasCalculationRule = true, hasTemplate = false).isValid)
+        assertTrue(
+            validator.validate(
+                valid,
+                hasCalculationRule = true,
+                hasTemplate = true,
+                calculationInputField = CalculationInputField.FTS,
+            ).isValid,
+        )
+        assertFalse(validator.validate(excessivePrecision, true, true, CalculationInputField.GS_RATE).isValid)
+        assertFalse(validator.validate(valid, hasCalculationRule = false, hasTemplate = true, calculationInputField = CalculationInputField.FTS).isValid)
+        assertFalse(validator.validate(valid, hasCalculationRule = true, hasTemplate = false, calculationInputField = CalculationInputField.FTS).isValid)
     }
 
     @Test
@@ -106,7 +141,7 @@ class BusinessLogicTest {
             id = "template-buy",
             name = "Demo BUY",
             transactionType = TransactionType.BUY,
-            content = "Today's updated {{transaction_type}} rate is {{adjusted_rate}}.\n\nThank you.",
+            content = "Today's updated {TRANSACTION_TYPE} rate is {ADJUSTED_RATE}.\n\nThank you.",
             isActive = true,
             version = 1,
             isDemonstration = true,
@@ -124,7 +159,7 @@ class BusinessLogicTest {
     @Test
     fun rejectsMissingVariablesAndOriginalMessageVariable() {
         val engine = DeterministicTemplateEngine()
-        val unresolved = MessageTemplate("one", "Missing", TransactionType.BUY, "Rate: {{adjusted_rate}}", true, 1, true)
+        val unresolved = MessageTemplate("one", "Missing", TransactionType.BUY, "BUY: {BUY_RATE}", true, 1, true)
         val unsafe = MessageTemplate("two", "Unsafe", TransactionType.BUY, "{{original_message}}", true, 1, true)
 
         assertFalse(engine.render(unresolved, emptyMap()).isValid)

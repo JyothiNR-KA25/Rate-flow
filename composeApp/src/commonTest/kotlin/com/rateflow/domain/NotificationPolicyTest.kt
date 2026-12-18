@@ -34,8 +34,8 @@ class NotificationPolicyTest {
     fun defaultsToIgnoringUnknownAndUnselectedConversations() {
         val allowlist = ConversationAllowlist(
             listOf(
-                MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null),
-                MonitoredConversation("disabled", "Disabled", ConversationType.INDIVIDUAL, false, null),
+                MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null),
+                MonitoredConversation("disabled", "Disabled", ConversationType.INDIVIDUAL, false, null, null),
             ),
         )
 

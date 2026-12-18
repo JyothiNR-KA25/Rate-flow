@@ -1,0 +1,17 @@
+ALTER TABLE monitored_conversation
+ADD COLUMN default_transaction_type TEXT;
+
+CREATE TABLE destination_conversation (
+    id TEXT NOT NULL PRIMARY KEY,
+    destination_label TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    conversation_type TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+    last_selected_at INTEGER
+);
+
+CREATE INDEX destination_conversation_active_idx
+ON destination_conversation(is_active, destination_label COLLATE NOCASE);
+
+ALTER TABLE generated_message
+ADD COLUMN destination_conversation_id TEXT REFERENCES destination_conversation(id) ON DELETE SET NULL;

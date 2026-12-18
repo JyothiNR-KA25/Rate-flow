@@ -5,6 +5,7 @@ import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.data.repository.IncomingNotificationRecord
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
 import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.DestinationConversation
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
 import com.rateflow.domain.model.TransactionType
@@ -27,6 +28,7 @@ class SqlDelightRateFlowRepositoryTest {
                 displayName = "Rates Team",
                 type = ConversationType.GROUP,
                 isEnabled = true,
+                defaultTransactionType = null,
                 lastObservedAtEpochMillis = 1_700_000_000_000,
             ),
         )
@@ -41,6 +43,16 @@ class SqlDelightRateFlowRepositoryTest {
                 isDemonstration = true,
             ),
         )
+        repository.upsertDestinationConversation(
+            DestinationConversation(
+                id = "dest-ops",
+                label = "Ops group",
+                displayName = "Ops WhatsApp",
+                type = ConversationType.GROUP,
+                isActive = true,
+                lastSelectedAtEpochMillis = 1_700_000_000_050,
+            ),
+        )
 
         val notification = IncomingNotificationRecord(
             id = "notification-1",
@@ -48,7 +60,7 @@ class SqlDelightRateFlowRepositoryTest {
             conversationId = "rates-team",
             packageName = "com.whatsapp",
             receivedAtEpochMillis = 1_700_000_000_000,
-            contentRetained = null,
+            contentRetained = "FTS: 10000\nG/S Rate: 10000\nBUY",
             isDemonstration = false,
         )
 
@@ -56,7 +68,15 @@ class SqlDelightRateFlowRepositoryTest {
         assertFalse(repository.insertIncomingNotification(notification.copy(id = "notification-2")))
         assertTrue(repository.isDuplicate("fingerprint-1"))
         assertEquals("Rates Team", repository.getConversations().single().displayName)
+        assertEquals("Ops group", repository.getDestinationConversations().single().label)
         assertEquals("BUY update", repository.getTemplates().single().name)
+        val context = repository.getNotificationReprocessContext("notification-1")
+        val history = repository.getHistory().single { it.notificationId == "notification-1" }
+        assertEquals("FTS: 10000\nG/S Rate: 10000\nBUY", context?.contentRetained)
+        assertEquals("com.whatsapp", context?.packageName)
+        assertEquals("rates-team", history.conversationId)
+        assertEquals("com.whatsapp", history.packageName)
+        assertEquals("FTS: 10000\nG/S Rate: 10000\nBUY", history.contentRetained)
 
         driver.close()
     }

@@ -56,6 +56,7 @@ import com.rateflow.presentation.approval.ApprovalQueueScreen
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.conversations.ConversationsScreen
 import com.rateflow.presentation.dashboard.DashboardScreen
+import com.rateflow.presentation.destinations.DestinationsScreen
 import com.rateflow.presentation.history.HistoryScreen
 import com.rateflow.presentation.onboarding.OnboardingScreen
 import com.rateflow.presentation.rules.RulesScreen
@@ -70,6 +71,7 @@ private data class NavigationEntry(val destination: AppDestination, val icon: Im
 private val navigationEntries = listOf(
     NavigationEntry(AppDestination.DASHBOARD, Icons.Outlined.Dashboard),
     NavigationEntry(AppDestination.CONVERSATIONS, Icons.AutoMirrored.Outlined.Chat),
+    NavigationEntry(AppDestination.DESTINATIONS, Icons.AutoMirrored.Outlined.Chat),
     NavigationEntry(AppDestination.APPROVALS, Icons.Outlined.PendingActions),
     NavigationEntry(AppDestination.RULES, Icons.Outlined.Calculate),
     NavigationEntry(AppDestination.TEMPLATES, Icons.AutoMirrored.Outlined.TextSnippet),
@@ -225,8 +227,20 @@ private fun DestinationContent(state: RateFlowUiState, store: RateFlowStore, mod
             return@Box
         }
         when (state.destination) {
-            AppDestination.DASHBOARD -> DashboardScreen(state, store::navigate, store::selectApproval)
-            AppDestination.CONVERSATIONS -> ConversationsScreen(state, store::toggleConversation, store::addConversation)
+            AppDestination.DASHBOARD -> DashboardScreen(
+                state,
+                store::navigate,
+                store::selectApproval,
+                store::openHistoryWithStatusFilter,
+                store::openApprovalsWithStatusFilter,
+            )
+            AppDestination.CONVERSATIONS -> ConversationsScreen(
+                state,
+                store::toggleConversation,
+                store::setConversationDefaultSide,
+                store::addConversation,
+            )
+            AppDestination.DESTINATIONS -> DestinationsScreen(state, store::toggleDestination, store::addDestination)
             AppDestination.APPROVALS -> ApprovalQueueScreen(
                 state,
                 store::selectApproval,
@@ -234,6 +248,7 @@ private fun DestinationContent(state: RateFlowUiState, store: RateFlowStore, mod
                 store::rejectSelected,
                 store::prepareSelectedInWhatsApp,
                 store::confirmSelectedSent,
+                store::setApprovalStatusFilter,
             )
             AppDestination.RULES -> RulesScreen(state, store::saveRule)
             AppDestination.TEMPLATES -> TemplatesScreen(
@@ -242,22 +257,26 @@ private fun DestinationContent(state: RateFlowUiState, store: RateFlowStore, mod
                 store::duplicateTemplate,
                 store::createTemplate,
             )
-            AppDestination.HISTORY -> HistoryScreen(state)
+            AppDestination.HISTORY -> HistoryScreen(state, store::reprocessHistoryItem, store::setHistoryStatusFilter)
             AppDestination.TEST_CONSOLE -> TestConsoleScreen(
                 state,
                 store::updateTestInput,
                 store::useTestPreset,
+                store::setTestTransactionOverride,
                 store::runTestPipeline,
             )
             AppDestination.SETTINGS -> SettingsScreen(
                 state,
                 store::setMonitoringEnabled,
+                store::setProductionProcessingEnabled,
+                store::setCalculationInputField,
+                store::setExtractionLabels,
                 store::openNotificationAccessSettings,
                 store::refreshCapabilities,
                 store::setThemePreference,
                 store::setRetentionDays,
                 store::setRetainRawNotifications,
-                store::restoreDemonstrationConfiguration,
+                store::restoreDefaultConfiguration,
                 store::clearLocalData,
             )
         }

@@ -14,8 +14,9 @@ class DesktopPlatformServicesTest {
         assertFalse(capabilities.notificationAccessGranted)
         assertFalse(capabilities.supportsWhatsAppPreparation)
         assertFalse(capabilities.whatsAppInstalled)
+        assertTrue(services.deviceBindingId() == null)
         assertFalse(services.openNotificationAccessSettings().succeeded)
-        assertFalse(services.prepareGeneratedMessageInWhatsApp("Generated rate message").succeeded)
+        assertFalse(services.prepareGeneratedMessageInWhatsApp("Generated rate message", null).succeeded)
         assertTrue(capabilities.detail.contains("unavailable", ignoreCase = true))
     }
 }

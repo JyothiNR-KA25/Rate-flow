@@ -11,6 +11,7 @@ import com.rateflow.platform.PlatformServices
 import kotlinx.coroutines.CoroutineScope
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
 import java.util.UUID
 
 class DesktopRuntime private constructor(
@@ -30,9 +31,16 @@ class DesktopRuntime private constructor(
             val databasePath = dataDirectory.resolve("rateflow.db")
             val isNewDatabase = Files.notExists(databasePath)
             val jdbcPath = databasePath.toAbsolutePath().toString().replace('\\', '/')
-            val driver = JdbcSqliteDriver("jdbc:sqlite:$jdbcPath")
+            val jdbcUrl = "jdbc:sqlite:$jdbcPath"
+            val driver = JdbcSqliteDriver(jdbcUrl)
             if (isNewDatabase) {
                 RateFlowDatabase.Schema.create(driver)
+            } else {
+                val oldVersion = readSchemaVersion(jdbcUrl).coerceAtLeast(1L)
+                val newVersion = RateFlowDatabase.Schema.version
+                if (oldVersion < newVersion) {
+                    RateFlowDatabase.Schema.migrate(driver, oldVersion, newVersion)
+                }
             }
             val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
             return DesktopRuntime(
@@ -45,6 +53,19 @@ class DesktopRuntime private constructor(
                 driver = driver,
             )
         }
+
+        private fun readSchemaVersion(jdbcUrl: String): Long {
+            DriverManager.getConnection(jdbcUrl).use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("PRAGMA user_version").use { resultSet ->
+                        if (resultSet.next()) {
+                            return resultSet.getLong(1)
+                        }
+                    }
+                }
+            }
+            return 0L
+        }
     }
 }
 
@@ -54,6 +75,8 @@ private class DesktopIdGenerator : IdGenerator {
 
 internal class DesktopPlatformServices : PlatformServices {
     override fun nowEpochMillis(): Long = System.currentTimeMillis()
+
+    override fun deviceBindingId(): String? = null
 
     override fun capabilities(): PlatformCapabilities = PlatformCapabilities(
         platformName = "Windows desktop",
@@ -71,7 +94,7 @@ internal class DesktopPlatformServices : PlatformServices {
         message = "Notification access is an Android-only capability.",
     )
 
-    override fun prepareGeneratedMessageInWhatsApp(message: String): PlatformActionResult = PlatformActionResult(
+    override fun prepareGeneratedMessageInWhatsApp(message: String, preferredWhatsAppPackage: String?): PlatformActionResult = PlatformActionResult(
         succeeded = false,
         message = "WhatsApp message preparation is disabled on Windows.",
     )

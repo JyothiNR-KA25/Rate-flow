@@ -17,6 +17,11 @@ class AndroidPlatformServices(
 ) : PlatformServices {
     override fun nowEpochMillis(): Long = System.currentTimeMillis()
 
+    override fun deviceBindingId(): String? = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ANDROID_ID,
+    )?.takeIf { it.isNotBlank() }?.let { "android:$it" }
+
     override fun capabilities(): PlatformCapabilities {
         val accessGranted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         return PlatformCapabilities(
@@ -56,9 +61,12 @@ class AndroidPlatformServices(
         }
     }
 
-    override fun prepareGeneratedMessageInWhatsApp(message: String): PlatformActionResult {
-        val whatsAppPackage = installedWhatsAppPackage()
-            ?: return PlatformActionResult(false, "WhatsApp is not installed or is unavailable to RateFlow.")
+    override fun prepareGeneratedMessageInWhatsApp(
+        message: String,
+        preferredWhatsAppPackage: String?,
+    ): PlatformActionResult {
+        val whatsAppPackage = resolveWhatsAppPackage(preferredWhatsAppPackage)
+            ?: return PlatformActionResult(false, "The authorized WhatsApp profile is unavailable on this device.")
         return runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -80,6 +88,16 @@ class AndroidPlatformServices(
         listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { packageName ->
             context.packageManager.getLaunchIntentForPackage(packageName) != null
         }
+
+    private fun resolveWhatsAppPackage(preferredWhatsAppPackage: String?): String? {
+        val preferred = preferredWhatsAppPackage?.trim().takeUnless { it.isNullOrEmpty() }
+        if (preferred != null) {
+            return preferred.takeIf { packageName ->
+                context.packageManager.getLaunchIntentForPackage(packageName) != null
+            }
+        }
+        return installedWhatsAppPackage()
+    }
 
     @Suppress("DEPRECATION")
     private fun installedApplicationVersion(): String =

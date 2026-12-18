@@ -14,15 +14,20 @@ class ApprovalStateMachine {
     fun transition(
         current: ApprovalStatus,
         event: ApprovalEvent,
-        isDemonstration: Boolean,
     ): TransitionResult {
-        if (event == ApprovalEvent.PREPARE_IN_WHATSAPP && isDemonstration) {
-            return TransitionResult(current, false, "Demonstration messages cannot be prepared for sending.")
-        }
-
         val next = when (event) {
-            ApprovalEvent.APPROVE -> if (current == ApprovalStatus.PENDING_APPROVAL) ApprovalStatus.APPROVED else null
-            ApprovalEvent.REJECT -> if (current in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.APPROVED)) {
+            ApprovalEvent.APPROVE -> if (current in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.NEEDS_MANUAL_REVIEW)) {
+                ApprovalStatus.APPROVED
+            } else {
+                null
+            }
+            ApprovalEvent.REJECT -> if (
+                current in setOf(
+                    ApprovalStatus.PENDING_APPROVAL,
+                    ApprovalStatus.NEEDS_MANUAL_REVIEW,
+                    ApprovalStatus.APPROVED,
+                )
+            ) {
                 ApprovalStatus.REJECTED
             } else {
                 null
@@ -30,8 +35,10 @@ class ApprovalStateMachine {
             ApprovalEvent.CONTENT_CHANGED -> if (
                 current in setOf(
                     ApprovalStatus.PENDING_APPROVAL,
+                    ApprovalStatus.NEEDS_MANUAL_REVIEW,
                     ApprovalStatus.APPROVED,
                     ApprovalStatus.REJECTED,
+                    ApprovalStatus.OPENED_IN_WHATSAPP,
                     ApprovalStatus.PREPARED_IN_WHATSAPP,
                 )
             ) {
@@ -40,11 +47,14 @@ class ApprovalStateMachine {
                 null
             }
             ApprovalEvent.PREPARE_IN_WHATSAPP -> if (current == ApprovalStatus.APPROVED) {
-                ApprovalStatus.PREPARED_IN_WHATSAPP
+                ApprovalStatus.OPENED_IN_WHATSAPP
             } else {
                 null
             }
-            ApprovalEvent.CONFIRM_SENT -> if (current == ApprovalStatus.PREPARED_IN_WHATSAPP) {
+            ApprovalEvent.CONFIRM_SENT -> if (
+                current == ApprovalStatus.OPENED_IN_WHATSAPP ||
+                current == ApprovalStatus.PREPARED_IN_WHATSAPP
+            ) {
                 ApprovalStatus.USER_CONFIRMED_SENT
             } else {
                 null
@@ -77,9 +87,6 @@ class SendingEligibilityPolicy {
         val issues = mutableListOf<ProcessingIssue>()
         if (request.approvalStatus != ApprovalStatus.APPROVED) {
             issues += ProcessingIssue("NOT_APPROVED", "The generated message requires explicit approval.")
-        }
-        if (request.isDemonstration) {
-            issues += ProcessingIssue("DEMONSTRATION_BLOCKED", "Demonstration messages cannot be sent.")
         }
         if (!request.isValidationValid) {
             issues += ProcessingIssue("INVALID_MESSAGE", "The generated message did not pass validation.")

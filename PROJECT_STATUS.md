@@ -39,12 +39,13 @@ Phase 12 - Initial development packaging complete; physical-device integration p
 - Added and passed Android startup/ICU instrumentation regression tests.
 - Passed an emulator UI smoke test through onboarding, dashboard, Test console, and approval-queue generation.
 - Added strict numeric-token extraction for WhatsApp notifications that flatten lines or add punctuation between fields.
+- Added explicit single-device and single-WhatsApp-profile binding enforcement for notification processing.
 
 ## Concise implementation plan
 
 1. Install a user-local Android SDK and verify Java/SDK compatibility.
 2. Initialize a Kotlin Multiplatform project with Android and Windows desktop targets.
-3. Implement shared domain, workflow, persistence, and demonstration business logic.
+3. Implement shared domain, workflow, persistence, and deterministic production business logic.
 4. Build the responsive Compose Material 3 UI and platform-specific navigation.
 5. Add Android notification access and guarded WhatsApp intent integration.
 6. Add focused unit and integration tests, then verify both target builds.
@@ -66,7 +67,7 @@ Phase 12 - Initial development packaging complete; physical-device integration p
 ## Current blockers
 
 - Device authorization and notification-listener access will require manual user action for real-device testing.
-- Production processing and sending will remain disabled until client business rules are supplied.
+- Client-approved rule/template content still requires business sign-off before release, even though production processing is now enforced in-app.
 - Release signing credentials have not been provided; only debug APK generation can be automated safely.
 
 ## Generated artifacts
@@ -79,7 +80,7 @@ Phase 12 - Initial development packaging complete; physical-device integration p
 
 - Keep the existing Java 21 installation unless an actual compatibility failure requires a side-by-side JDK 17.
 - Keep Android and Windows data local and independent; no synchronization or backend will be introduced.
-- Mark all temporary parser, calculation, and template behavior as demonstration-only and block it from WhatsApp handoff.
+- Keep production processing enforced in-app and require one active destination conversation before processing/handoff.
 - Prefer fixed-point decimal arithmetic over floating point.
 - Discover Android conversations from available notification metadata but keep new identities disabled by default.
 - Use only a user-driven official WhatsApp `ACTION_SEND` handoff with no recipient automation.

@@ -6,7 +6,11 @@ RateFlow never forwards the original notification text, never presses WhatsApp S
 
 ## Current safety mode
 
-Production processing is disabled until client-approved business rules are supplied. The included parser, BUY `+10`, SELL `-10`, and templates are demonstration-only. Demonstration messages remain blocked from WhatsApp handoff even after approval.
+Production processing is enabled by default for client operation, and the setting remains locked on in the current build.
+
+RateFlow requires explicit approval before WhatsApp handoff, blocks original-message forwarding, and now requires exactly one active destination conversation for processing and handoff.
+
+RateFlow also enforces a single-device and single-WhatsApp-profile binding for notification processing. The first observed Android device ID and WhatsApp package profile are stored locally; mismatches are blocked and surfaced in Settings.
 
 ## Technology stack
 
@@ -140,6 +144,7 @@ The temporary visible name is configured in Android `strings.xml`, desktop windo
 - Windows cannot read Android notifications or use Android WhatsApp intents.
 - There is no desktop/mobile synchronization.
 - A WhatsApp handoff means only that generated text was prepared; it does not prove a message was sent.
+- Manual reprocessing from History requires retained notification text; if raw content retention was disabled when a record arrived, that item cannot be reprocessed.
 - Notification permission and real WhatsApp behavior still require testing on an authorized physical Android device.
 
 See [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.

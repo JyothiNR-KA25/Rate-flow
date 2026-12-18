@@ -34,7 +34,7 @@ flowchart LR
 
 - Coordinates source verification, allowlisting, normalization, duplicate checks, parsing, validation, calculation, generation, persistence, and queue creation
 - Stops on unsupported, ambiguous, duplicate, incomplete, or unconfigured input
-- Keeps production processing disabled behind an explicit flag
+- Supports explicit production-mode enablement while blocking demonstration configurations from production handoff
 
 ### Domain
 
@@ -94,14 +94,17 @@ stateDiagram-v2
     [*] --> PENDING_APPROVAL
     PENDING_APPROVAL --> APPROVED: approve
     PENDING_APPROVAL --> REJECTED: reject
+    PENDING_APPROVAL --> NEEDS_MANUAL_REVIEW: unresolved/conflicting data
+    NEEDS_MANUAL_REVIEW --> APPROVED: approve after review
+    NEEDS_MANUAL_REVIEW --> REJECTED: reject after review
     APPROVED --> REJECTED: reject
     APPROVED --> PENDING_APPROVAL: content changed
     REJECTED --> PENDING_APPROVAL: content changed
-    APPROVED --> PREPARED_IN_WHATSAPP: eligible Android handoff
-    PREPARED_IN_WHATSAPP --> USER_CONFIRMED_SENT: explicit user confirmation
+    APPROVED --> OPENED_IN_WHATSAPP: eligible Android handoff
+    OPENED_IN_WHATSAPP --> USER_CONFIRMED_SENT: explicit user confirmation
 ```
 
-Demonstration records cannot enter `PREPARED_IN_WHATSAPP`. Invalid transitions retain the current state and return a reason.
+Demonstration records cannot enter `OPENED_IN_WHATSAPP`. Invalid transitions retain the current state and return a reason.
 
 ## Android notification handling
 
@@ -113,10 +116,11 @@ Demonstration records cannot enter `PREPARED_IN_WHATSAPP`. Invalid transitions r
 - Reads current notification text only; no WhatsApp database/history access
 - Reuses the notification key plus normalized content for updated-notification idempotency
 - Processes only while the local monitoring preference is enabled
+- Enforces one locally authorized device ID and one authorized WhatsApp package profile (`com.whatsapp` or `com.whatsapp.w4b`)
 
 ## WhatsApp handoff
 
-The Android adapter uses `Intent.ACTION_SEND`, targets an installed official WhatsApp package, and supplies only the generated message. It does not select a recipient, simulate input, press Send, or mark the record sent. Successful launch transitions to `PREPARED_IN_WHATSAPP`; sent confirmation is user-entered.
+The Android adapter uses `Intent.ACTION_SEND`, targets an installed official WhatsApp package, and supplies only the generated message. It does not select a recipient, simulate input, press Send, or mark the record sent. Successful launch transitions to `OPENED_IN_WHATSAPP`; sent confirmation is user-entered.
 
 ## Database design
 

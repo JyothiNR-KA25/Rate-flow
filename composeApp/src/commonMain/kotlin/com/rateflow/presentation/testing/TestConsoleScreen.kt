@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.LabeledValue
 import com.rateflow.presentation.components.PageHeader
@@ -46,6 +48,7 @@ fun TestConsoleScreen(
     state: RateFlowUiState,
     onInputChange: (String) -> Unit,
     onPreset: (String) -> Unit,
+    onSetTransactionOverride: (TransactionType?) -> Unit,
     onRun: () -> Unit,
 ) {
     LazyColumn(
@@ -69,6 +72,27 @@ fun TestConsoleScreen(
                 OutlinedButton(onClick = { onPreset(validSellPreset) }) { Text("Valid SELL") }
                 OutlinedButton(onClick = { onPreset(incompletePreset) }) { Text("Missing FTS") }
                 OutlinedButton(onClick = { onPreset(ambiguousPreset) }) { Text("Ambiguous") }
+            }
+        }
+        item {
+            Text("Manual transaction override (for unresolved/conflicting side)", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                FilterChip(
+                    selected = state.testTransactionOverride == null,
+                    onClick = { onSetTransactionOverride(null) },
+                    label = { Text("Auto") },
+                )
+                FilterChip(
+                    selected = state.testTransactionOverride == TransactionType.BUY,
+                    onClick = { onSetTransactionOverride(TransactionType.BUY) },
+                    label = { Text("BUY") },
+                )
+                FilterChip(
+                    selected = state.testTransactionOverride == TransactionType.SELL,
+                    onClick = { onSetTransactionOverride(TransactionType.SELL) },
+                    label = { Text("SELL") },
+                )
             }
         }
         item {
@@ -104,6 +128,7 @@ fun TestConsoleScreen(
                                 LabeledValue("Transaction", result.parseResult?.transactionType?.name ?: "Unavailable")
                                 LabeledValue("FTS", result.parseResult?.fts?.toPlainString() ?: "Missing")
                                 LabeledValue("G/S Rate", result.parseResult?.gsRate?.toPlainString() ?: "Missing")
+                                LabeledValue("Manual override", state.testTransactionOverride?.name ?: "Auto")
                             }
                             ResultPanel("Calculation", Modifier.weight(1f)) {
                                 LabeledValue("Rule", result.calculationResult?.ruleName ?: "Not executed")

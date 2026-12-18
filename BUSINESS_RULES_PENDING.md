@@ -1,6 +1,6 @@
 # Business Rules Pending
 
-Production processing and WhatsApp handoff remain disabled until every applicable item below is approved and configured.
+Production processing should stay disabled until every applicable item below is approved and configured. If enabled for testing, any demonstration rule/template configuration still blocks production handoff.
 
 ## Required client definitions
 

@@ -5,6 +5,7 @@ import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.domain.model.CalculationResult
 import com.rateflow.domain.model.CalculationRuleDefinition
 import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.DestinationConversation
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
 import com.rateflow.domain.model.ParseResult
@@ -43,8 +44,10 @@ data class ProcessingDetailsRecord(
     val calculationResultId: String? = null,
     val calculationResult: CalculationResult? = null,
     val template: MessageTemplate? = null,
+    val destinationConversationId: String? = null,
     val generatedMessageId: String? = null,
     val generatedMessage: String? = null,
+    val isDemonstration: Boolean = true,
     val approvalId: String? = null,
     val approvalStatus: ApprovalStatus? = null,
     val events: List<PersistenceEvent> = emptyList(),
@@ -56,10 +59,18 @@ data class ApprovalQueueItem(
     val generatedMessageId: String,
     val status: ApprovalStatus,
     val sourceConversation: String,
+    val destinationConversationId: String?,
+    val destinationLabel: String?,
+    val destinationDisplayName: String?,
+    val sourceContent: String?,
     val transactionType: TransactionType,
     val ftsValue: String?,
     val gsRateValue: String?,
+    val calculationInputValue: String,
+    val calculationFactor: String,
     val calculatedValue: String,
+    val decimalPrecision: Int,
+    val roundingMode: String,
     val generatedMessage: String,
     val ruleName: String,
     val templateName: String,
@@ -89,6 +100,11 @@ data class ProcessingActivityItem(
 
 data class HistoryItem(
     val notificationId: String,
+    val conversationId: String?,
+    val packageName: String,
+    val contentRetained: String?,
+    val isDemonstration: Boolean,
+    val sourceDefaultTransactionType: TransactionType?,
     val receivedAtEpochMillis: Long,
     val sourceConversation: String,
     val transactionType: TransactionType,
@@ -98,15 +114,29 @@ data class HistoryItem(
     val issueMessages: String,
 )
 
+data class NotificationReprocessContext(
+    val notificationId: String,
+    val conversationId: String?,
+    val packageName: String,
+    val contentRetained: String?,
+    val isDemonstration: Boolean,
+    val receivedAtEpochMillis: Long,
+    val sourceConversation: String?,
+    val sourceDefaultTransactionType: TransactionType?,
+)
+
 interface RateFlowRepository {
     suspend fun upsertConversation(conversation: MonitoredConversation)
     suspend fun getConversations(): List<MonitoredConversation>
     suspend fun setConversationEnabled(id: String, enabled: Boolean)
+    suspend fun upsertDestinationConversation(conversation: DestinationConversation)
+    suspend fun getDestinationConversations(): List<DestinationConversation>
+    suspend fun setDestinationConversationEnabled(id: String, enabled: Boolean)
     suspend fun saveTemplate(template: MessageTemplate)
     suspend fun getTemplates(): List<MessageTemplate>
     suspend fun insertIncomingNotification(record: IncomingNotificationRecord): Boolean
     suspend fun isDuplicate(fingerprint: String): Boolean
-    suspend fun seedDemonstrationConfiguration(updatedAtEpochMillis: Long)
+    suspend fun seedDefaultConfiguration(updatedAtEpochMillis: Long)
     suspend fun getActiveCalculationRule(transactionType: TransactionType): CalculationRuleDefinition?
     suspend fun getActiveTemplate(transactionType: TransactionType): MessageTemplate?
     suspend fun saveProcessingDetails(record: ProcessingDetailsRecord)
@@ -122,6 +152,7 @@ interface RateFlowRepository {
     suspend fun getDashboardSummary(): DashboardSummary
     suspend fun getRecentActivity(limit: Long = 20): List<ProcessingActivityItem>
     suspend fun getHistory(): List<HistoryItem>
+    suspend fun getNotificationReprocessContext(notificationId: String): NotificationReprocessContext?
     suspend fun getSetting(key: String): String?
     suspend fun putSetting(key: String, value: String, updatedAtEpochMillis: Long)
     suspend fun deleteNotificationsBefore(cutoffEpochMillis: Long)
@@ -140,12 +171,14 @@ class SqlDelightRateFlowRepository(
                 display_name = conversation.displayName,
                 conversation_type = conversation.type.name,
                 is_enabled = conversation.isEnabled.asLong(),
+                default_transaction_type = conversation.defaultTransactionType?.name,
                 last_observed_at = conversation.lastObservedAtEpochMillis,
             )
             queries.updateConversation(
                 display_name = conversation.displayName,
                 conversation_type = conversation.type.name,
                 is_enabled = conversation.isEnabled.asLong(),
+                default_transaction_type = conversation.defaultTransactionType?.name,
                 last_observed_at = conversation.lastObservedAtEpochMillis,
                 id = conversation.id,
             )
@@ -159,6 +192,7 @@ class SqlDelightRateFlowRepository(
                 displayName = row.display_name,
                 type = row.conversation_type.toConversationType(),
                 isEnabled = row.is_enabled == 1L,
+                defaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
                 lastObservedAtEpochMillis = row.last_observed_at,
             )
         }
@@ -167,6 +201,47 @@ class SqlDelightRateFlowRepository(
     override suspend fun setConversationEnabled(id: String, enabled: Boolean) {
         withContext(Dispatchers.Default) {
             queries.setConversationEnabled(enabled.asLong(), id)
+        }
+    }
+
+    override suspend fun upsertDestinationConversation(conversation: DestinationConversation) =
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.insertDestinationConversation(
+                    id = conversation.id,
+                    destination_label = conversation.label,
+                    display_name = conversation.displayName,
+                    conversation_type = conversation.type.name,
+                    is_active = conversation.isActive.asLong(),
+                    last_selected_at = conversation.lastSelectedAtEpochMillis,
+                )
+                queries.updateDestinationConversation(
+                    destination_label = conversation.label,
+                    display_name = conversation.displayName,
+                    conversation_type = conversation.type.name,
+                    is_active = conversation.isActive.asLong(),
+                    last_selected_at = conversation.lastSelectedAtEpochMillis,
+                    id = conversation.id,
+                )
+            }
+        }
+
+    override suspend fun getDestinationConversations(): List<DestinationConversation> = withContext(Dispatchers.Default) {
+        queries.selectDestinationConversations().executeAsList().map { row ->
+            DestinationConversation(
+                id = row.id,
+                label = row.destination_label,
+                displayName = row.display_name,
+                type = row.conversation_type.toConversationType(),
+                isActive = row.is_active == 1L,
+                lastSelectedAtEpochMillis = row.last_selected_at,
+            )
+        }
+    }
+
+    override suspend fun setDestinationConversationEnabled(id: String, enabled: Boolean) {
+        withContext(Dispatchers.Default) {
+            queries.setDestinationConversationActive(enabled.asLong(), id)
         }
     }
 
@@ -231,41 +306,41 @@ class SqlDelightRateFlowRepository(
         queries.notificationCountByFingerprint(fingerprint).executeAsOne() > 0L
     }
 
-    override suspend fun seedDemonstrationConfiguration(updatedAtEpochMillis: Long) =
+    override suspend fun seedDefaultConfiguration(updatedAtEpochMillis: Long) =
         withContext(Dispatchers.Default) {
             val rules = listOf(
                 CalculationRuleDefinition(
-                    id = "demo-buy-rule-v1",
-                    name = "Demo BUY +10",
+                    id = "default-buy-rule-v1",
+                    name = "BUY × 0.99",
                     transactionType = TransactionType.BUY,
-                    adjustment = com.rateflow.domain.model.FixedDecimal.parse("10"),
+                    adjustment = com.rateflow.domain.model.FixedDecimal.parse("0.99"),
                     decimalPrecision = 2,
                     roundingMode = "HALF_UP",
-                    version = 1,
+                    version = 2,
                     isActive = true,
-                    isDemonstration = true,
+                    isDemonstration = false,
                 ),
                 CalculationRuleDefinition(
-                    id = "demo-sell-rule-v1",
-                    name = "Demo SELL -10",
+                    id = "default-sell-rule-v1",
+                    name = "SELL × 1.01",
                     transactionType = TransactionType.SELL,
-                    adjustment = com.rateflow.domain.model.FixedDecimal.parse("10"),
+                    adjustment = com.rateflow.domain.model.FixedDecimal.parse("1.01"),
                     decimalPrecision = 2,
                     roundingMode = "HALF_UP",
-                    version = 1,
+                    version = 2,
                     isActive = true,
-                    isDemonstration = true,
+                    isDemonstration = false,
                 ),
             )
             val templates = listOf(TransactionType.BUY, TransactionType.SELL).map { type ->
                 MessageTemplate(
-                    id = "demo-${type.name.lowercase()}-template-v1",
-                    name = "Demo ${type.name} update",
+                    id = "default-${type.name.lowercase()}-template-v1",
+                    name = "${type.name} rate update",
                     transactionType = type,
                     content = "Today's updated {{transaction_type}} rate is {{adjusted_rate}}.\n\nThank you.",
                     isActive = true,
                     version = 1,
-                    isDemonstration = true,
+                    isDemonstration = false,
                 )
             }
             queries.transaction {
@@ -362,7 +437,7 @@ class SqlDelightRateFlowRepository(
                         parsed_rate_id = record.parsedRateId,
                         calculation_rule_id = rule.id,
                         original_value = calculation.originalValue.toPlainString(),
-                        adjustment_value = calculation.adjustment.toPlainString(),
+                        adjustment_value = calculation.factor.toPlainString(),
                         calculated_value = calculation.value.toPlainString(),
                         rule_version = calculation.ruleVersion.toLong(),
                         calculated_at = record.processedAtEpochMillis,
@@ -381,9 +456,10 @@ class SqlDelightRateFlowRepository(
                         parsed_rate_id = record.parsedRateId,
                         calculation_result_id = calculationId,
                         message_template_id = record.template.id,
+                        destination_conversation_id = record.destinationConversationId,
                         generated_content = record.generatedMessage,
                         template_version = record.template.version.toLong(),
-                        is_demonstration = record.template.isDemonstration.asLong(),
+                        is_demonstration = record.isDemonstration.asLong(),
                         created_at = record.processedAtEpochMillis,
                     )
                 }
@@ -432,10 +508,18 @@ class SqlDelightRateFlowRepository(
                 generatedMessageId = row.generated_message_id,
                 status = row.approval_status.toApprovalStatus(),
                 sourceConversation = row.source_conversation ?: "Unknown conversation",
+                destinationConversationId = row.destination_conversation_id,
+                destinationLabel = row.destination_label,
+                destinationDisplayName = row.destination_display_name,
+                sourceContent = row.content_retained,
                 transactionType = row.transaction_type.toTransactionType(),
                 ftsValue = row.fts_value,
                 gsRateValue = row.gs_rate_value,
+                calculationInputValue = row.original_value,
+                calculationFactor = row.adjustment_value,
                 calculatedValue = row.calculated_value,
+                decimalPrecision = row.decimal_precision.toInt(),
+                roundingMode = row.rounding_mode,
                 generatedMessage = row.generated_content,
                 ruleName = row.rule_name,
                 templateName = row.template_name,
@@ -456,7 +540,29 @@ class SqlDelightRateFlowRepository(
         updatedAtEpochMillis: Long,
     ) {
         withContext(Dispatchers.Default) {
-            queries.updateApprovalStatus(status.name, rejectionReason, updatedAtEpochMillis, generatedMessageId)
+            queries.transaction {
+                queries.updateApprovalStatus(status.name, rejectionReason, updatedAtEpochMillis, generatedMessageId)
+                val notificationId = queries.selectNotificationIdByGeneratedMessage(generatedMessageId).executeAsOneOrNull()
+                if (notificationId != null) {
+                    val stage = when (status) {
+                        ApprovalStatus.APPROVED -> "APPROVAL_APPROVED"
+                        ApprovalStatus.REJECTED -> "APPROVAL_REJECTED"
+                        ApprovalStatus.OPENED_IN_WHATSAPP -> "OPENED_IN_WHATSAPP"
+                        ApprovalStatus.USER_CONFIRMED_SENT -> "SUBMITTED_BY_USER"
+                        else -> "APPROVAL_STATUS_UPDATED"
+                    }
+                    val detail = rejectionReason?.takeIf { it.isNotBlank() }
+                        ?: "Approval status updated to ${status.name}."
+                    queries.insertProcessingEvent(
+                        id = "approval-event-$generatedMessageId-$updatedAtEpochMillis",
+                        notification_id = notificationId,
+                        stage = stage,
+                        event_status = "SUCCEEDED",
+                        detail = detail,
+                        occurred_at = updatedAtEpochMillis,
+                    )
+                }
+            }
         }
     }
 
@@ -510,16 +616,37 @@ class SqlDelightRateFlowRepository(
         queries.selectHistory().executeAsList().map { row ->
             HistoryItem(
                 notificationId = row.notification_id,
+                conversationId = row.conversation_id,
+                packageName = row.package_name,
+                contentRetained = row.content_retained,
+                isDemonstration = row.is_demonstration == 1L,
+                sourceDefaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
                 receivedAtEpochMillis = row.received_at,
                 sourceConversation = row.source_conversation ?: "Unknown conversation",
                 transactionType = row.transaction_type?.toTransactionType() ?: TransactionType.UNKNOWN,
-                originalRate = row.gs_rate_value,
+                originalRate = row.original_value,
                 calculatedRate = row.calculated_value,
-                status = row.approval_status ?: if (row.issue_messages.isNullOrBlank()) "OBSERVED" else "INCOMPLETE",
+                status = inferHistoryStatus(row.approval_status, row.issue_codes, row.issue_messages),
                 issueMessages = row.issue_messages.orEmpty(),
             )
         }
     }
+
+    override suspend fun getNotificationReprocessContext(notificationId: String): NotificationReprocessContext? =
+        withContext(Dispatchers.Default) {
+            queries.selectNotificationReprocessContext(notificationId).executeAsOneOrNull()?.let { row ->
+                NotificationReprocessContext(
+                    notificationId = row.notification_id,
+                    conversationId = row.conversation_id,
+                    packageName = row.package_name,
+                    contentRetained = row.content_retained,
+                    isDemonstration = row.is_demonstration == 1L,
+                    receivedAtEpochMillis = row.received_at,
+                    sourceConversation = row.source_conversation,
+                    sourceDefaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
+                )
+            }
+        }
 
     override suspend fun getSetting(key: String): String? = withContext(Dispatchers.Default) {
         queries.selectSetting(key).executeAsOneOrNull()
@@ -549,6 +676,7 @@ class SqlDelightRateFlowRepository(
             queries.deleteIncomingNotifications()
             queries.deleteMessageTemplates()
             queries.deleteCalculationRules()
+            queries.deleteDestinationConversations()
             queries.deleteMonitoredConversations()
             queries.deleteApplicationSettings()
         }
@@ -613,5 +741,38 @@ class SqlDelightRateFlowRepository(
         TransactionType.entries.firstOrNull { it.name == this } ?: TransactionType.UNKNOWN
 
     private fun String.toApprovalStatus(): ApprovalStatus =
-        ApprovalStatus.entries.firstOrNull { it.name == this } ?: ApprovalStatus.PROCESSING_FAILED
+        when (this) {
+            "PREPARED_IN_WHATSAPP" -> ApprovalStatus.OPENED_IN_WHATSAPP
+            else -> ApprovalStatus.entries.firstOrNull { it.name == this } ?: ApprovalStatus.PROCESSING_FAILED
+        }
+
+    private fun inferHistoryStatus(
+        approvalStatus: String?,
+        issueCodes: String?,
+        issueMessages: String?,
+    ): String {
+        if (!approvalStatus.isNullOrBlank()) {
+            return if (approvalStatus == "PREPARED_IN_WHATSAPP") "OPENED_IN_WHATSAPP" else approvalStatus
+        }
+        val codes = issueCodes.orEmpty().split('|').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val manualReviewCodes = setOf(
+            "UNKNOWN_TRANSACTION",
+            "AMBIGUOUS_TRANSACTION",
+            "INVALID_TRANSACTION",
+            "TRANSACTION_SIDE_CONFLICT",
+            "RULE_CONFLICT",
+            "MISSING_CALCULATION_INPUT",
+        )
+        return when {
+            codes.intersect(manualReviewCodes).isNotEmpty() -> "NEEDS_MANUAL_REVIEW"
+            issueMessages.isNullOrBlank() -> "OBSERVED"
+            else -> "INCOMPLETE"
+        }
+    }
+
+    private fun String?.toDefaultTransactionType(): TransactionType? = when (this) {
+        TransactionType.BUY.name -> TransactionType.BUY
+        TransactionType.SELL.name -> TransactionType.SELL
+        else -> null
+    }
 }
