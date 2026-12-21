@@ -34,12 +34,15 @@ class DemonstrationRateParser(
     private val gsRateLabels: List<String> = listOf("G/S Rate"),
     private val transactionIdentifier: TransactionIdentifier = ExplicitKeywordTransactionIdentifier(),
 ) : RateParser {
-    private val numericToken = "([+-]?\\d[\\d,]*(?:\\.\\d+)?)"
-    private val tokenBoundary = "(?=\\s|[,;|•·](?!\\d)|$)"
-    private val ftsLabelPattern = Regex("(?i)${labelAlternation(ftsLabels, "FTS")}\\s*:")
-    private val ftsValuePattern = Regex("(?i)${labelAlternation(ftsLabels, "FTS")}\\s*:\\s*$numericToken$tokenBoundary")
-    private val gsRateLabelPattern = Regex("(?i)${labelAlternation(gsRateLabels, "G/S Rate")}\\s*:")
-    private val gsRateValuePattern = Regex("(?i)${labelAlternation(gsRateLabels, "G/S Rate")}\\s*:\\s*$numericToken$tokenBoundary")
+    private val numericToken = "([+-]?(?:\\d{1,3}(?:,\\d{2,3})+|\\d+)(?:\\.\\d+)?)"
+    private val fieldSeparator = "(?:\\s|[^\\p{L}\\p{N}+\\-]|-(?=\\s))*"
+    private val tokenBoundary = "(?![\\p{L}\\p{N}]|[,.]\\s*[,.\\d])"
+    private val ftsLabel = labelAlternation(ftsLabels, "FTS")
+    private val gsRateLabel = labelAlternation(gsRateLabels, "G/S Rate")
+    private val ftsLabelPattern = Regex("(?i)$ftsLabel")
+    private val ftsValuePattern = Regex("(?i)$ftsLabel$fieldSeparator$numericToken$tokenBoundary")
+    private val gsRateLabelPattern = Regex("(?i)$gsRateLabel")
+    private val gsRateValuePattern = Regex("(?i)$gsRateLabel$fieldSeparator$numericToken$tokenBoundary")
 
     override fun parse(content: String): ParseResult {
         val issues = mutableListOf<ProcessingIssue>()
@@ -93,7 +96,7 @@ class DemonstrationRateParser(
                 put("transaction_type", transactionType.name)
             },
             issues = issues,
-            parserRuleVersion = "demo-parser-v3",
+            parserRuleVersion = "demo-parser-v4",
         )
     }
 
@@ -129,7 +132,13 @@ class DemonstrationRateParser(
 
     private fun labelAlternation(labels: List<String>, defaultLabel: String): String {
         val normalized = labels.filter { it.isNotBlank() }.ifEmpty { listOf(defaultLabel) }
-        val choices = normalized.joinToString("|") { Regex.escape(it.trim()).replace("\\ ", "\\s*") }
+        val choices = normalized
+            .sortedByDescending { it.length }
+            .joinToString("|") { label ->
+                label.trim()
+                    .split(Regex("\\s+"))
+                    .joinToString("\\s*") { token -> Regex.escape(token) }
+            }
         return "\\b(?:$choices)\\b"
     }
 }

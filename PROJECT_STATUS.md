@@ -63,23 +63,23 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 45 passed, 0 failed
-- Android JVM tests: 27 passed, 0 failed
-- Android emulator instrumentation tests: 5 passed, 0 failed
+- Automated desktop/common tests: 49 passed, 0 failed
+- Android JVM tests: 30 passed, 0 failed
+- Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
-- Physical-device WhatsApp capture and approval flow: manually verified on 0.1.3; final 0.2.0 regression pending
+- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.2.1 flexible-format approval/handoff regression pending
 
 ## Current blockers
 
-- Final 0.2.0 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Final 0.2.1 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.2.0-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.2.0.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.2.0.exe`
+- Android debug APK: `dist/RateFlow-0.2.1-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.2.1.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.2.1.exe`
 
 ## Decisions
 

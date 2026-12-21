@@ -27,9 +27,9 @@ Status date: 2026-12-21
 | No backend/cloud/AI/telemetry | Implemented | No Internet permission or remote services |
 | Android/Windows screens | Implemented | Dashboard, Sources, Destinations, Templates, Calculation Rules, Automation Rules, Approval, History, Test, Settings |
 | Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
-| Final physical-device 0.2.0 regression | External action pending | Requires authorized Android device and WhatsApp account |
+| Final physical-device 0.2.1 regression | External action pending | Requires authorized Android device and WhatsApp account |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The debug-signed 0.2.0 artifact is verified. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The debug-signed 0.2.1 artifact includes flexible-format extraction and is verified by JVM and Android instrumentation tests. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.

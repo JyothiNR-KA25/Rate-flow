@@ -29,6 +29,48 @@ import kotlin.test.assertTrue
 
 class ProcessingWorkflowTest {
     @Test
+    fun processesFlexibleWhatsAppNotificationToApproval() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.upsertConversation(
+            MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null),
+        )
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertDestinationConversation(
+            DestinationConversation(
+                id = "client-destination",
+                label = "Client Broadcast",
+                displayName = "Client Broadcast",
+                type = ConversationType.GROUP,
+                isActive = true,
+                lastSelectedAtEpochMillis = null,
+            ),
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = "rates-team",
+                conversationDisplayName = "Rates Team",
+                content = "Rates 🔹 FTS👉1,000. G/S    Rate = 85.50; BUY!",
+                receivedAtEpochMillis = 1_700_000_000_000,
+                isDemonstration = false,
+                isManualInput = false,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals(ApprovalStatus.PENDING_APPROVAL, result.approvalStatus)
+        assertEquals("990.00", result.calculationResult?.value?.toPlainString())
+        assertTrue(result.issues.isEmpty())
+        assertNotNull(result.generatedMessage)
+
+        driver.close()
+    }
+
+    @Test
     fun processesDemoInputPersistsApprovalAndStopsDuplicates() = runTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         RateFlowDatabase.Schema.create(driver)

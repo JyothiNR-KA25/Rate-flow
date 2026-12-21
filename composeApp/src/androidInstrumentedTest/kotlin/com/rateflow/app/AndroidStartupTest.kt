@@ -59,6 +59,24 @@ class AndroidStartupTest {
     }
 
     @Test
+    fun flexibleNotificationFormattingParsesOnAndroid() {
+        val messages = listOf(
+            "FTS:1000 G/S Rate:85.50 BUY.",
+            "FTS = 1,000; G/S Rate = 85.50; BUY!",
+            "FTS - 1000 | G/S Rate - 85.50 | BUY",
+            "FTS\n1000\nG/S    Rate\n85.50\nBUY",
+        )
+
+        messages.forEach { message ->
+            val result = DemonstrationRateParser().parse(message)
+            assertTrue("$message: ${result.issues}", result.issues.isEmpty())
+            assertEquals("1000", result.fts?.toPlainString())
+            assertEquals("85.50", result.gsRate?.toPlainString())
+            assertEquals(TransactionType.BUY, result.transactionType)
+        }
+    }
+
+    @Test
     fun displayedVersionMatchesInstalledPackage() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         @Suppress("DEPRECATION")

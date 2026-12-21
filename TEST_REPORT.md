@@ -12,14 +12,14 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **45 passed, 0 failed, 0 skipped**.
+Result: **49 passed, 0 failed, 0 skipped**.
 
-- Business logic and formatting: 13
+- Business logic and formatting: 16
 - Approval and sending safety: 4
 - Automation rule matching: 4
 - Authorization binding: 3
 - Notification normalization/filtering/fingerprint policy: 3
-- End-to-end processing workflow: 10
+- End-to-end processing workflow: 11
 - SQLDelight persistence, encryption boundary, retention, and migration: 6
 - Encrypted backup/restore: 1
 - Windows platform capabilities: 1
@@ -32,9 +32,9 @@ Command:
 .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain
 ```
 
-Result: **27 passed, 0 failed, 0 skipped**.
+Result: **30 passed, 0 failed, 0 skipped**.
 
-- Business logic and formatting: 13
+- Business logic and formatting: 16
 - Approval and sending safety: 4
 - Automation rule matching: 4
 - Authorization binding: 3
@@ -50,11 +50,12 @@ Command:
 
 Environment: Pixel 5 AVD, Android 15 / API 35.
 
-Result: **5 passed, 0 failed, 0 skipped**.
+Result: **6 passed, 0 failed, 0 skipped**.
 
 - `MainActivity` reached the resumed lifecycle state.
 - The deterministic template pattern compiled and rendered with Android's ICU regex engine.
 - Flattened WhatsApp notification content parsed correctly on Android's ICU regex engine.
+- Flexible spacing, line breaks, punctuation, and common separators parsed correctly on Android's ICU regex engine.
 - The displayed About version matched Android Package Manager's installed version.
 - Android Keystore AES-GCM produced ciphertext and restored the original value.
 
@@ -74,7 +75,8 @@ An ADB/UIAutomator smoke flow also passed:
 - Default-deny conversation allowlisting
 - Stable/content-sensitive duplicate fingerprints
 - Valid synthetic rate extraction
-- Multiline and whitespace-flattened WhatsApp notification extraction
+- Multiline, whitespace-flattened, punctuation-heavy, separator-varied, and emoji-adjacent WhatsApp notification extraction
+- Label-anchored rejection of malformed and unrelated numbers
 - Configurable field labels, currency/unit stripping, comma formats, input bounds, and FTS/G/S input mapping
 - Missing FTS and missing G/S Rate
 - Invalid numeric G/S Rate
@@ -130,30 +132,32 @@ Version `0.1.3` (version code 4) extracts only an explicit signed decimal token 
 
 Version `0.2.0` (version code 5) completes configurable automation/routing, approval corrections, encrypted local storage, encrypted backup/restore, migration coverage, and periodic retention cleanup.
 
+Version `0.2.1` (version code 6) accepts flexibly formatted label/value pairs across one or multiple lines while retaining strict non-guessing validation. It also corrects narrow-screen Dashboard status and action layouts.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.2.0-debug.apk`
-- Size: 18,562,550 bytes
-- Version: `0.2.0` (code 5)
-- SHA-256: `50ACA7BAE8A21633989BD082347340C94B9BAED94D66F48A9D19ACBBD664D8C6`
+- Path: `dist\RateFlow-0.2.1-debug.apk`
+- Size: 18,562,546 bytes
+- Version: `0.2.1` (code 6)
+- SHA-256: `206AF388E179341AF8FC8123A65E0E0840C9A1866A6402C4AD068924268D341A`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.2.0.msi`
-- Size: 112,035,675 bytes
-- SHA-256: `F98F2187BA042D3BAA77DAEE242EF5AF3E831C8B517A0ADBCA437C549CD2632E`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.2.1.msi`
+- Size: 112,052,058 bytes
+- SHA-256: `6A8155B25AC9CC0F4413CCE13E224E4F3434CD648F57800ABC406A253763DE68`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.2.0.exe`
-- Size: 112,719,360 bytes
-- SHA-256: `39191FA38D1112B16E7C38AF633FA0984D71AC24EE60D3AA4DE8692CF9ED7C09`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.2.1.exe`
+- Size: 112,735,744 bytes
+- SHA-256: `33D298524326D63B92B2FEFAB825402C511D9A938A58773A7066AF381A498662`
 
 ## Tests not executed
 
-- Final 0.2.0 notification access grant/revocation/reconnection on a physical device
+- Final 0.2.1 notification access grant/revocation/reconnection on a physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -163,7 +167,7 @@ Version `0.2.0` (version code 5) completes configurable automation/routing, appr
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU behavior, Keystore protection, automation UI, and encrypted-backup picker passed locally. A physical-device WhatsApp notification/approval flow was manually verified on 0.1.3; final 0.2.0 regression remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, automation UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.2.1 approval/handoff regression remains external.
 
 ## Remaining risk
 

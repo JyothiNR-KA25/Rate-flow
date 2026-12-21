@@ -91,26 +91,29 @@ fun DashboardScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 elevation = CardDefaults.cardElevation(0.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(RateFlowSpacing.medium),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (state.monitoringEnabled) "Monitoring enabled" else "Monitoring paused",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            state.platformCapabilities.detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(RateFlowSpacing.medium)) {
+                    val compact = maxWidth < 520.dp
+                    if (compact) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            MonitoringStatusText(state)
+                            StatusBadge(
+                                if (state.platformCapabilities.notificationListenerConnected) "LISTENER CONNECTED" else state.platformCapabilities.platformName.uppercase(),
+                                if (state.platformCapabilities.notificationListenerConnected) StatusTone.SUCCESS else StatusTone.INFORMATION,
+                            )
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) { MonitoringStatusText(state) }
+                            StatusBadge(
+                                if (state.platformCapabilities.notificationListenerConnected) "LISTENER CONNECTED" else state.platformCapabilities.platformName.uppercase(),
+                                if (state.platformCapabilities.notificationListenerConnected) StatusTone.SUCCESS else StatusTone.INFORMATION,
+                            )
+                        }
                     }
-                    StatusBadge(
-                        if (state.platformCapabilities.notificationListenerConnected) "LISTENER CONNECTED" else state.platformCapabilities.platformName.uppercase(),
-                        if (state.platformCapabilities.notificationListenerConnected) StatusTone.SUCCESS else StatusTone.INFORMATION,
-                    )
                 }
             }
         }
@@ -147,22 +150,72 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                            Button(onClick = { onOpenHistoryFiltered("NEEDS_MANUAL_REVIEW") }) { Text("Manual review") }
-                            OutlinedButton(onClick = { onOpenHistoryFiltered("INCOMPLETE") }) { Text("Incomplete") }
-                            OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) { Text("Open approvals") }
-                            if (queueManualReviewCount > 0) {
-                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) }) {
-                                    Text("Queue manual review")
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val compact = maxWidth < 600.dp
+                            if (compact) {
+                                Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                                    Button(
+                                        onClick = { onOpenHistoryFiltered("NEEDS_MANUAL_REVIEW") },
+                                        enabled = manualReviewCount > 0,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Manual review") }
+                                    OutlinedButton(
+                                        onClick = { onOpenHistoryFiltered("INCOMPLETE") },
+                                        enabled = incompleteCount > 0,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Incomplete") }
+                                    OutlinedButton(
+                                        onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) },
+                                        enabled = pendingReviewCount > 0,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Open approvals") }
+                                    if (queueManualReviewCount > 0) {
+                                        OutlinedButton(
+                                            onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("Queue manual review") }
+                                    }
+                                    if (queueOpenedCount > 0) {
+                                        OutlinedButton(
+                                            onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("WhatsApp opened") }
+                                    }
+                                    if (unresolvedWithoutRawCount > 0) {
+                                        OutlinedButton(
+                                            onClick = { onNavigate(AppDestination.SETTINGS) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("Update retention") }
+                                    }
                                 }
-                            }
-                            if (queueOpenedCount > 0) {
-                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) }) {
-                                    Text("WhatsApp opened")
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                                    Button(
+                                        onClick = { onOpenHistoryFiltered("NEEDS_MANUAL_REVIEW") },
+                                        enabled = manualReviewCount > 0,
+                                    ) { Text("Manual review") }
+                                    OutlinedButton(
+                                        onClick = { onOpenHistoryFiltered("INCOMPLETE") },
+                                        enabled = incompleteCount > 0,
+                                    ) { Text("Incomplete") }
+                                    OutlinedButton(
+                                        onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) },
+                                        enabled = pendingReviewCount > 0,
+                                    ) { Text("Open approvals") }
+                                    if (queueManualReviewCount > 0) {
+                                        OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) }) {
+                                            Text("Queue manual review")
+                                        }
+                                    }
+                                    if (queueOpenedCount > 0) {
+                                        OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) }) {
+                                            Text("WhatsApp opened")
+                                        }
+                                    }
+                                    if (unresolvedWithoutRawCount > 0) {
+                                        OutlinedButton(onClick = { onNavigate(AppDestination.SETTINGS) }) { Text("Update retention") }
+                                    }
                                 }
-                            }
-                            if (unresolvedWithoutRawCount > 0) {
-                                OutlinedButton(onClick = { onNavigate(AppDestination.SETTINGS) }) { Text("Update retention") }
                             }
                         }
                     }
@@ -284,4 +337,17 @@ fun DashboardScreen(
         }
         item { Spacer(Modifier.height(RateFlowSpacing.medium)) }
     }
+}
+
+@Composable
+private fun MonitoringStatusText(state: RateFlowUiState) {
+    Text(
+        if (state.monitoringEnabled) "Monitoring enabled" else "Monitoring paused",
+        style = MaterialTheme.typography.titleMedium,
+    )
+    Text(
+        state.platformCapabilities.detail,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

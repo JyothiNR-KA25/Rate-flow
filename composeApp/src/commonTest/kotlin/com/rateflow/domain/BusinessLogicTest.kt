@@ -29,6 +29,47 @@ class BusinessLogicTest {
     }
 
     @Test
+    fun parsesPhysicalPhoneFixtureWithTrailingPunctuation() {
+        val result = parser.parse("FTS: 1000\nG/S Rate: 85.50\nBUY.")
+
+        assertEquals("1000", result.fts?.toPlainString())
+        assertEquals("85.50", result.gsRate?.toPlainString())
+        assertEquals(TransactionType.BUY, result.transactionType)
+        assertTrue(result.issues.isEmpty())
+    }
+
+    @Test
+    fun parsesFlexibleUserFormattingWithoutGuessing() {
+        val messages = listOf(
+            "FTS:1000 G/S Rate:85.50 BUY.",
+            "FTS = 1,000; G/S Rate = 85.50; BUY!",
+            "FTS - 1000 | G/S Rate - 85.50 | BUY",
+            "FTS\n1000\nG/S    Rate\n85.50\nBUY",
+            "Update 🔹 FTS👉1000. 🔸 G/S Rate👉85.50. BUY ✅",
+            "#FTS#1000, @G/S Rate@85.50, BUY.",
+        )
+
+        messages.forEach { message ->
+            val result = parser.parse(message)
+            assertEquals("1000", result.fts?.toPlainString(), message)
+            assertEquals("85.50", result.gsRate?.toPlainString(), message)
+            assertEquals(TransactionType.BUY, result.transactionType, message)
+            assertTrue(result.issues.isEmpty(), "$message: ${result.issues}")
+        }
+    }
+
+    @Test
+    fun rejectsUnlabeledAndMalformedNumbers() {
+        val unrelated = parser.parse("FTS account reference 1000, G/S Rate: 85.50 BUY")
+        val malformed = parser.parse("FTS: 1,,000, G/S Rate: 85.50 BUY")
+
+        assertNull(unrelated.fts)
+        assertTrue(unrelated.issues.any { it.code == "INVALID_FTS" })
+        assertNull(malformed.fts)
+        assertTrue(malformed.issues.any { it.code == "INVALID_FTS" })
+    }
+
+    @Test
     fun parsesFlattenedWhatsAppNotificationContent() {
         val result = parser.parse("Rates Desk: FTS: 2650 G/S Rate: 86.50 BUY")
 

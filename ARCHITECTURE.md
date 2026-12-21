@@ -44,6 +44,7 @@ flowchart LR
 
 - `FixedDecimal` fixed-point arithmetic with configurable decimal precision and rounding
 - Replaceable parser, transaction identifier, validator, calculator, and template interfaces
+- Label-anchored extraction tolerates line breaks, whitespace, punctuation, common separators, and emoji without scanning unrelated numbers
 - Explicit approval state machine
 - Sending eligibility policy blocks unapproved records, invalid records, blanks, and canonicalized original-message copies
 - No Android, desktop, Compose, or database dependencies
