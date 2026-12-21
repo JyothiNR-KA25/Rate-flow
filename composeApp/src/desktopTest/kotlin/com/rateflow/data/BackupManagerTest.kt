@@ -1,0 +1,52 @@
+package com.rateflow.data
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.rateflow.data.backup.RateFlowBackupManager
+import com.rateflow.data.database.RateFlowDatabase
+import com.rateflow.data.repository.SqlDelightRateFlowRepository
+import com.rateflow.domain.model.ConversationType
+import com.rateflow.domain.model.DestinationConversation
+import com.rateflow.domain.model.MonitoredConversation
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertTrue
+
+class BackupManagerTest {
+    @Test
+    fun encryptedBackupRestoresConfigurationIntoIndependentDatabase() = runTest {
+        val sourceDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(sourceDriver)
+        val sourceRepository = SqlDelightRateFlowRepository(RateFlowDatabase(sourceDriver))
+        sourceRepository.seedDefaultConfiguration(1_700_000_000_000)
+        sourceRepository.putSetting("retention_days", "120", 1_700_000_000_000)
+        sourceRepository.upsertConversation(
+            MonitoredConversation("source", "Rates Source", ConversationType.GROUP, true, null, null),
+        )
+        sourceRepository.upsertDestinationConversation(
+            DestinationConversation("destination", "Client", "Client Group", ConversationType.GROUP, true, null),
+        )
+        val sourceManager = RateFlowBackupManager(sourceRepository)
+
+        val encrypted = sourceManager.createEncryptedBackup("correct horse battery staple", 1_700_000_000_500)
+
+        assertTrue(encrypted.startsWith("RFBACKUP1:"))
+        assertTrue(!encrypted.contains("Rates Source"))
+
+        val targetDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(targetDriver)
+        val targetRepository = SqlDelightRateFlowRepository(RateFlowDatabase(targetDriver))
+        val targetManager = RateFlowBackupManager(targetRepository)
+        targetManager.restoreEncryptedBackup(encrypted, "correct horse battery staple", 1_700_000_001_000)
+
+        assertEquals("120", targetRepository.getSetting("retention_days"))
+        assertEquals("Rates Source", targetRepository.getConversations().single().displayName)
+        assertEquals("Client", targetRepository.getDestinationConversations().single().label)
+        assertEquals(2, targetRepository.getCalculationRules().size)
+        assertEquals(2, targetRepository.getTemplates().size)
+        assertFails { targetManager.restoreEncryptedBackup(encrypted, "wrong password", 1_700_000_001_100) }
+        sourceDriver.close()
+        targetDriver.close()
+    }
+}

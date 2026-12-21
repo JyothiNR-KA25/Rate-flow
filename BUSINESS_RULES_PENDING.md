@@ -1,94 +1,50 @@
-# Business Rules Pending
+# Business Rules and Release Decisions
 
-Production processing should stay disabled until every applicable item below is approved and configured. If enabled for testing, any demonstration rule/template configuration still blocks production handoff.
+The updated requirements approve the following production defaults:
 
-## Required client definitions
+- Calculation input: FTS by default, with configurable G/S Rate mapping.
+- BUY formula: `FTS × 0.99`.
+- SELL formula: `FTS × 1.01`.
+- Decimal-safe arithmetic with configurable precision and rounding.
+- Explicit BUY/SELL keyword, source default, keyword-then-source, or mandatory manual selection.
+- Mandatory approval before a user-driven WhatsApp handoff.
+- Recipient verification and manual Send inside WhatsApp.
 
-- Meaning and valid format of FTS
-- Meaning and valid format of G/S Rate
-- Authorized real incoming WhatsApp message examples, including edge cases
-- Exact BUY identification rules
-- Exact SELL identification rules
-- Behavior when neither or both transaction types match
-- Exact rate extraction labels, separators, ordering, and allowed repetitions
-- Required versus optional fields
-- Valid numerical ranges and sign rules
-- Incomplete, suspicious, hidden, and truncated-message rules
-- BUY calculation formula and parameters
-- SELL calculation formula and parameters
-- Decimal precision and rounding mode
-- Effective dates and versioning rules for formulas
-- Approved outgoing BUY template text
-- Approved outgoing SELL template text
-- Required template variables and formatting rules
-- Recipient selection/mapping rules and whether mapping is technically supportable through official user-driven Android flows
-- Retention period and whether raw-notification troubleshooting retention is authorized
-- Final application name, package identifier, vendor, and versioning policy
+## Implemented Configuration
 
-## Questions for the team lead
+- Configurable FTS and G/S Rate labels.
+- Comma/decimal numeric parsing.
+- Configurable currency/unit tokens to strip.
+- Configurable calculation input field.
+- Optional minimum/maximum accepted input.
+- Configurable decimal precision, rounding mode, and grouped output formatting.
+- Source-specific default BUY/SELL side.
+- Automation rule source, included/excluded keyword, ANY/ALL, restricted-regex, priority, conflict, calculation, template, and destination bindings.
+- Editable/versioned BUY and SELL templates.
+- Audited manual extracted-value correction and reprocessing.
+- Audited generated-message and destination changes with mandatory re-approval.
 
-1. What do FTS and G/S Rate mean in this business process?
-2. Can you provide sanitized examples of valid, invalid, ambiguous, and truncated messages?
-3. Are labels case-sensitive, and can values include commas, currency symbols, signs, or units?
-4. Can one notification contain multiple rates or transactions? If so, how are they separated?
-5. What are the exact BUY and SELL formulas?
-6. Which source value is adjusted, and which other fields influence the result?
-7. What precision is accepted on input and required on output?
-8. What rounding rule is contractually required?
-9. What validation ranges and cross-field checks apply?
-10. What exact outgoing wording, punctuation, date, and time formats are approved?
-11. Can templates vary by conversation, customer, or rule version?
-12. How should source conversations map to intended recipients while preserving manual recipient verification?
-13. Who may activate production configuration, and what approval/audit evidence is required?
-14. How long should structured records, errors, and optional raw content remain locally?
+## Remaining Client Decisions
 
-## Temporary demonstration implementation
+These are configuration/release decisions, not missing application engines:
 
-The following behavior is for test data only:
+- Final real-world FTS and G/S Rate label variations.
+- Sanitized examples of all expected WhatsApp notification formats and edge cases.
+- Final accepted minimum/maximum values for each source.
+- Final precision and rounding mode per calculation rule.
+- Final BUY and SELL template wording, punctuation, and date/time format.
+- Final source-to-destination mappings and priorities.
+- Final retention duration and whether source-content retention may be disabled.
+- Final application name, package identifier, vendor, and release version policy.
+- Release signing key ownership, storage, rotation, and recovery process.
 
-- Input format:
+## Production Release Checklist
 
-```text
-FTS: 2650
-G/S Rate: 85.50
-BUY
-```
-
-- Transaction identification recognizes explicit standalone `BUY` and `SELL` keywords.
-- BUY calculation: G/S Rate `+ 10`.
-- SELL calculation: G/S Rate `- 10`.
-- Rounding: fixed-point half-up to two decimals.
-- Example generated content:
-
-```text
-Today's updated BUY rate is 95.50.
-
-Thank you.
-```
-
-These are not client-approved assumptions. Every generated record is marked demonstration-only and cannot be handed to WhatsApp.
-
-## Modules to replace or configure
-
-- `DemonstrationRateParser`
-- `ExplicitKeywordTransactionIdentifier`
-- `DemonstrationValidator`
-- `DemonstrationCalculationEngine`
-- Seeded demonstration calculation rules
-- Seeded BUY/SELL demonstration templates
-- Production activation policy
-- Any approved recipient mapping adapter
-
-## Production activation checklist
-
-- Business definitions approved in writing
-- Sanitized fixtures added as tests
-- Versioned parser and transaction rules implemented
-- Validation ranges and error wording approved
-- Fixed-point formulas and rounding verified against expected examples
-- Templates and all variable requirements approved
-- Production rule/template records marked non-demonstration
-- Security and privacy review complete
-- Authorized physical-device notification tests passed
-- Manual WhatsApp recipient verification and Send flow passed
-- Release signing and distribution process approved
+- Load client-approved source, automation, calculation, template, and destination configuration.
+- Verify every enabled automation rule has one unambiguous routing result.
+- Execute sanitized fixture tests for valid, invalid, truncated, ambiguous, and conflicting notifications.
+- Complete final RateFlow 0.2.0 physical-device notification regression.
+- Verify recipient selection and manual Send using authorized WhatsApp conversations.
+- Create and securely archive the private release signing key.
+- Build, sign, install, and verify the release APK.
+- Record privacy/security approval for encrypted local storage, retention, backup, and deletion behavior.

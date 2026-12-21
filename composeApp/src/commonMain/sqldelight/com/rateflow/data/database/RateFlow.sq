@@ -114,6 +114,37 @@ CREATE TABLE message_template (
 CREATE INDEX message_template_active_idx
 ON message_template(transaction_type, is_active);
 
+CREATE TABLE automation_rule (
+    id TEXT NOT NULL PRIMARY KEY,
+    rule_name TEXT NOT NULL,
+    is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+    source_conversation_id TEXT,
+    include_keywords TEXT NOT NULL,
+    exclude_keywords TEXT NOT NULL,
+    keyword_match_mode TEXT NOT NULL,
+    content_regex TEXT,
+    fts_labels TEXT NOT NULL,
+    gs_rate_labels TEXT NOT NULL,
+    calculation_input_field TEXT NOT NULL,
+    transaction_identification_method TEXT NOT NULL,
+    calculation_rule_id TEXT NOT NULL,
+    template_id TEXT NOT NULL,
+    destination_conversation_id TEXT,
+    priority INTEGER NOT NULL,
+    rule_version INTEGER NOT NULL,
+    strip_tokens TEXT NOT NULL,
+    minimum_input_value TEXT,
+    maximum_input_value TEXT,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (source_conversation_id) REFERENCES monitored_conversation(id) ON DELETE SET NULL,
+    FOREIGN KEY (calculation_rule_id) REFERENCES calculation_rule(id) ON DELETE RESTRICT,
+    FOREIGN KEY (template_id) REFERENCES message_template(id) ON DELETE RESTRICT,
+    FOREIGN KEY (destination_conversation_id) REFERENCES destination_conversation(id) ON DELETE SET NULL
+);
+
+CREATE INDEX automation_rule_active_priority_idx
+ON automation_rule(is_active, priority DESC, rule_name COLLATE NOCASE);
+
 CREATE TABLE generated_message (
     id TEXT NOT NULL PRIMARY KEY,
     notification_id TEXT NOT NULL,
@@ -181,6 +212,9 @@ VALUES (?, ?, ?);
 selectSetting:
 SELECT setting_value FROM application_setting WHERE setting_key = ?;
 
+selectSettingsForProtection:
+SELECT * FROM application_setting;
+
 insertConversation:
 INSERT OR IGNORE INTO monitored_conversation(
     id, display_name, conversation_type, is_enabled, default_transaction_type, last_observed_at
@@ -224,6 +258,12 @@ INSERT OR IGNORE INTO incoming_notification(
 notificationCountByFingerprint:
 SELECT count(*) FROM incoming_notification WHERE fingerprint = ?;
 
+selectNotificationsForProtection:
+SELECT id, content_retained FROM incoming_notification WHERE content_retained IS NOT NULL;
+
+updateNotificationContentProtected:
+UPDATE incoming_notification SET content_retained = ? WHERE id = ?;
+
 lastChangeCount:
 SELECT changes();
 
@@ -236,6 +276,12 @@ insertValidationResult:
 INSERT INTO validation_result(
     id, parsed_rate_id, is_valid, issue_codes, issue_messages, validated_at
 ) VALUES (?, ?, ?, ?, ?, ?);
+
+selectValidationResultsForProtection:
+SELECT id, issue_messages FROM validation_result;
+
+updateValidationMessagesProtected:
+UPDATE validation_result SET issue_messages = ? WHERE id = ?;
 
 insertCalculationRule:
 INSERT OR IGNORE INTO calculation_rule(
@@ -263,6 +309,14 @@ INSERT INTO calculation_result(
     calculated_value, rule_version, calculated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
+selectCalculationResultsForProtection:
+SELECT id, original_value, adjustment_value, calculated_value FROM calculation_result;
+
+updateCalculationResultProtected:
+UPDATE calculation_result
+SET original_value = ?, adjustment_value = ?, calculated_value = ?
+WHERE id = ?;
+
 insertTemplate:
 INSERT OR IGNORE INTO message_template(
     id, template_name, transaction_type, template_content, is_active,
@@ -283,6 +337,40 @@ SELECT * FROM message_template
 WHERE transaction_type = ? AND is_active = 1
 ORDER BY template_version DESC LIMIT 1;
 
+selectTemplateById:
+SELECT * FROM message_template WHERE id = ? LIMIT 1;
+
+selectCalculationRuleById:
+SELECT * FROM calculation_rule WHERE id = ? LIMIT 1;
+
+selectDestinationConversationById:
+SELECT * FROM destination_conversation WHERE id = ? LIMIT 1;
+
+insertAutomationRule:
+INSERT OR IGNORE INTO automation_rule(
+    id, rule_name, is_active, source_conversation_id, include_keywords, exclude_keywords,
+    keyword_match_mode, content_regex, fts_labels, gs_rate_labels, calculation_input_field,
+    transaction_identification_method, calculation_rule_id, template_id,
+    destination_conversation_id, priority, rule_version, strip_tokens,
+    minimum_input_value, maximum_input_value, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateAutomationRule:
+UPDATE automation_rule
+SET rule_name = ?, is_active = ?, source_conversation_id = ?, include_keywords = ?,
+    exclude_keywords = ?, keyword_match_mode = ?, content_regex = ?, fts_labels = ?,
+    gs_rate_labels = ?, calculation_input_field = ?, transaction_identification_method = ?,
+    calculation_rule_id = ?, template_id = ?, destination_conversation_id = ?,
+    priority = ?, rule_version = ?, strip_tokens = ?, minimum_input_value = ?,
+    maximum_input_value = ?, updated_at = ?
+WHERE id = ?;
+
+selectAutomationRules:
+SELECT * FROM automation_rule ORDER BY is_active DESC, priority DESC, rule_name COLLATE NOCASE;
+
+deleteAutomationRule:
+DELETE FROM automation_rule WHERE id = ?;
+
 insertGeneratedMessage:
 INSERT INTO generated_message(
     id, notification_id, parsed_rate_id, calculation_result_id, message_template_id, destination_conversation_id,
@@ -298,6 +386,32 @@ updateApprovalStatus:
 UPDATE approval_record
 SET approval_status = ?, rejection_reason = ?, updated_at = ?
 WHERE generated_message_id = ?;
+
+updateGeneratedMessageContent:
+UPDATE generated_message SET generated_content = ? WHERE id = ?;
+
+selectGeneratedMessagesForProtection:
+SELECT id, generated_content FROM generated_message;
+
+updateGeneratedMessageDestination:
+UPDATE generated_message SET destination_conversation_id = ? WHERE id = ?;
+
+invalidateApprovalForGeneratedMessage:
+UPDATE approval_record
+SET approval_status = 'PENDING_APPROVAL', rejection_reason = NULL,
+    content_version = content_version + 1, updated_at = ?
+WHERE generated_message_id = ?;
+
+selectApprovalReasonsForProtection:
+SELECT id, rejection_reason FROM approval_record WHERE rejection_reason IS NOT NULL;
+
+updateApprovalReasonProtected:
+UPDATE approval_record SET rejection_reason = ? WHERE id = ?;
+
+insertGeneratedMessageAuditEvent:
+INSERT INTO processing_event(id, notification_id, stage, event_status, detail, occurred_at)
+SELECT ?, notification_id, 'MANUAL_EDIT', 'SUCCEEDED', ?, ?
+FROM generated_message WHERE id = ?;
 
 selectApprovalQueue:
 SELECT
@@ -343,12 +457,31 @@ insertProcessingEvent:
 INSERT INTO processing_event(id, notification_id, stage, event_status, detail, occurred_at)
 VALUES (?, ?, ?, ?, ?, ?);
 
+selectProcessingEventsForProtection:
+SELECT id, detail FROM processing_event WHERE detail IS NOT NULL;
+
+updateProcessingEventDetailProtected:
+UPDATE processing_event SET detail = ? WHERE id = ?;
+
 selectRecentProcessingEvents:
 SELECT * FROM processing_event ORDER BY occurred_at DESC LIMIT ?;
 
 insertErrorRecord:
 INSERT INTO error_record(id, notification_id, error_code, error_message, stage, occurred_at)
 VALUES (?, ?, ?, ?, ?, ?);
+
+selectErrorsForProtection:
+SELECT id, error_message FROM error_record;
+
+updateErrorMessageProtected:
+UPDATE error_record SET error_message = ? WHERE id = ?;
+
+selectParsedRatesForProtection:
+SELECT id, fts_value, gs_rate_value FROM parsed_rate
+WHERE fts_value IS NOT NULL OR gs_rate_value IS NOT NULL;
+
+updateParsedRateProtected:
+UPDATE parsed_rate SET fts_value = ?, gs_rate_value = ? WHERE id = ?;
 
 selectHistory:
 SELECT
@@ -361,6 +494,8 @@ SELECT
     monitored_conversation.display_name AS source_conversation,
     monitored_conversation.default_transaction_type,
     parsed_rate.transaction_type,
+    parsed_rate.fts_value,
+    parsed_rate.gs_rate_value,
     calculation_result.original_value,
     calculation_result.calculated_value,
     approval_record.approval_status,
@@ -434,6 +569,9 @@ DELETE FROM incoming_notification WHERE received_at < ?;
 
 deleteMessageTemplates:
 DELETE FROM message_template;
+
+deleteAutomationRules:
+DELETE FROM automation_rule;
 
 deleteCalculationRules:
 DELETE FROM calculation_rule;

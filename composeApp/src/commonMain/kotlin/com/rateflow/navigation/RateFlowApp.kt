@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Rule
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Dashboard
@@ -53,6 +54,7 @@ import com.rateflow.presentation.AppDestination
 import com.rateflow.presentation.RateFlowStore
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.approval.ApprovalQueueScreen
+import com.rateflow.presentation.automation.AutomationRulesScreen
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.conversations.ConversationsScreen
 import com.rateflow.presentation.dashboard.DashboardScreen
@@ -74,6 +76,7 @@ private val navigationEntries = listOf(
     NavigationEntry(AppDestination.DESTINATIONS, Icons.AutoMirrored.Outlined.Chat),
     NavigationEntry(AppDestination.APPROVALS, Icons.Outlined.PendingActions),
     NavigationEntry(AppDestination.RULES, Icons.Outlined.Calculate),
+    NavigationEntry(AppDestination.AUTOMATION_RULES, Icons.AutoMirrored.Outlined.Rule),
     NavigationEntry(AppDestination.TEMPLATES, Icons.AutoMirrored.Outlined.TextSnippet),
     NavigationEntry(AppDestination.HISTORY, Icons.Outlined.History),
     NavigationEntry(AppDestination.TEST_CONSOLE, Icons.Outlined.PlayCircle),
@@ -249,8 +252,16 @@ private fun DestinationContent(state: RateFlowUiState, store: RateFlowStore, mod
                 store::prepareSelectedInWhatsApp,
                 store::confirmSelectedSent,
                 store::setApprovalStatusFilter,
+                store::editSelectedGeneratedMessage,
+                store::setSelectedApprovalDestination,
             )
             AppDestination.RULES -> RulesScreen(state, store::saveRule)
+            AppDestination.AUTOMATION_RULES -> AutomationRulesScreen(
+                state,
+                store::createAutomationRule,
+                store::saveAutomationRule,
+                store::deleteAutomationRule,
+            )
             AppDestination.TEMPLATES -> TemplatesScreen(
                 state,
                 store::saveTemplate,
@@ -271,12 +282,15 @@ private fun DestinationContent(state: RateFlowUiState, store: RateFlowStore, mod
                 store::setProductionProcessingEnabled,
                 store::setCalculationInputField,
                 store::setExtractionLabels,
+                store::setUseGroupingSeparators,
                 store::openNotificationAccessSettings,
                 store::refreshCapabilities,
                 store::setThemePreference,
                 store::setRetentionDays,
                 store::setRetainRawNotifications,
                 store::restoreDefaultConfiguration,
+                store::exportEncryptedBackup,
+                store::restoreEncryptedBackup,
                 store::clearLocalData,
             )
         }

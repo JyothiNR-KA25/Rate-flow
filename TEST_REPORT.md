@@ -1,6 +1,6 @@
 # RateFlow Test Report
 
-Test date: 2026-12-13
+Test date: 2026-12-21
 
 ## Automated tests executed
 
@@ -12,13 +12,16 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **21 passed, 0 failed, 0 skipped**.
+Result: **45 passed, 0 failed, 0 skipped**.
 
-- Business logic: 10
-- Approval and sending safety: 3
+- Business logic and formatting: 13
+- Approval and sending safety: 4
+- Automation rule matching: 4
+- Authorization binding: 3
 - Notification normalization/filtering/fingerprint policy: 3
-- End-to-end processing workflow: 2
-- SQLDelight persistence and retention: 2
+- End-to-end processing workflow: 10
+- SQLDelight persistence, encryption boundary, retention, and migration: 6
+- Encrypted backup/restore: 1
 - Windows platform capabilities: 1
 
 ### Android JVM target
@@ -29,10 +32,12 @@ Command:
 .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain
 ```
 
-Result: **16 passed, 0 failed, 0 skipped**.
+Result: **27 passed, 0 failed, 0 skipped**.
 
-- Business logic: 10
-- Approval and sending safety: 3
+- Business logic and formatting: 13
+- Approval and sending safety: 4
+- Automation rule matching: 4
+- Authorization binding: 3
 - Notification normalization/filtering/fingerprint policy: 3
 
 ### Android emulator instrumentation
@@ -45,12 +50,13 @@ Command:
 
 Environment: Pixel 5 AVD, Android 15 / API 35.
 
-Result: **4 passed, 0 failed, 0 skipped**.
+Result: **5 passed, 0 failed, 0 skipped**.
 
 - `MainActivity` reached the resumed lifecycle state.
 - The deterministic template pattern compiled and rendered with Android's ICU regex engine.
 - Flattened WhatsApp notification content parsed correctly on Android's ICU regex engine.
 - The displayed About version matched Android Package Manager's installed version.
+- Android Keystore AES-GCM produced ciphertext and restored the original value.
 
 An ADB/UIAutomator smoke flow also passed:
 
@@ -69,6 +75,7 @@ An ADB/UIAutomator smoke flow also passed:
 - Stable/content-sensitive duplicate fingerprints
 - Valid synthetic rate extraction
 - Multiline and whitespace-flattened WhatsApp notification extraction
+- Configurable field labels, currency/unit stripping, comma formats, input bounds, and FTS/G/S input mapping
 - Missing FTS and missing G/S Rate
 - Invalid numeric G/S Rate
 - Unknown and ambiguous transactions
@@ -79,6 +86,11 @@ An ADB/UIAutomator smoke flow also passed:
 - Template replacement and unresolved-variable rejection
 - Forbidden `original_message` variable
 - Approval, rejection, content-change invalidation, and invalid transitions
+- Audited generated-message edits, destination changes, and manual extracted-value corrections
+- Automation source/keyword/AND-OR/restricted-regex/priority/conflict routing
+- Passphrase-encrypted backup/restore and wrong-passphrase rejection
+- Existing plaintext sensitive-value migration and Android Keystore protection
+- Executable SQLDelight v1-to-current snapshot migration
 - Unapproved, incomplete, blank, original-message, and destination-missing handoff blocking
 - SQLDelight conversation/template persistence and unique notification fingerprints
 - Retention cutoff deletion
@@ -100,6 +112,7 @@ An ADB/UIAutomator smoke flow also passed:
 - DPI-aware visual review: passed at Windows 125% scaling with no clipping or overlap
 - Windows MSI packaging: passed
 - Windows EXE packaging: passed
+- Android mobile UI: onboarding, Dashboard, Automation Rules, Settings, backup document picker, and resume passed
 
 ## Android startup defect resolved
 
@@ -115,41 +128,43 @@ Version `0.1.2` (version code 3) additionally accepts WhatsApp notification text
 
 Version `0.1.3` (version code 4) extracts only an explicit signed decimal token after each label. This accepts commas, semicolons, pipes, or bullets between notification fields without treating that punctuation as part of the numeric value.
 
+Version `0.2.0` (version code 5) completes configurable automation/routing, approval corrections, encrypted local storage, encrypted backup/restore, migration coverage, and periodic retention cleanup.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.1.3-debug.apk`
-- Size: 17,677,201 bytes
-- Version: `0.1.3` (code 4)
-- SHA-256: `CEC602F0D284400632DC1E4803BC5EE654B43090AC69D35FC16AE52949B43224`
+- Path: `dist\RateFlow-0.2.0-debug.apk`
+- Size: 18,562,550 bytes
+- Version: `0.2.0` (code 5)
+- SHA-256: `50ACA7BAE8A21633989BD082347340C94B9BAED94D66F48A9D19ACBBD664D8C6`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.1.3.msi`
-- Size: 111,392,603 bytes
-- SHA-256: `805AE2887309B010853BE846A683A3C49592A823658D0C729D3D6FDEB5D786C7`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.2.0.msi`
+- Size: 112,035,675 bytes
+- SHA-256: `F98F2187BA042D3BAA77DAEE242EF5AF3E831C8B517A0ADBCA437C549CD2632E`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.1.3.exe`
-- Size: 112,076,288 bytes
-- SHA-256: `02FB7C28C22B81B5EE7E3130A03793B86542B696ADC3E698D4CD6FB83B77741E`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.2.0.exe`
+- Size: 112,719,360 bytes
+- SHA-256: `39191FA38D1112B16E7C38AF633FA0984D71AC24EE60D3AA4DE8692CF9ED7C09`
 
 ## Tests not executed
 
-- Notification access grant/revocation/reconnection on a device
+- Final 0.2.0 notification access grant/revocation/reconnection on a physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
 - Manual recipient verification and Send behavior
 - Android process/lifecycle stress testing
-- Release-signed APK installation; release credentials were intentionally not provided
+- Release-signed APK installation; private release credentials were intentionally not provided
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU behavior, and the demonstration UI flow passed locally. No physical-device notification or WhatsApp result is claimed.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU behavior, Keystore protection, automation UI, and encrypted-backup picker passed locally. A physical-device WhatsApp notification/approval flow was manually verified on 0.1.3; final 0.2.0 regression remains external.
 
 ## Remaining risk
 
-Android notification structure is controlled by WhatsApp and the device/OS version. Real-device fixtures may require conservative parser or identity adjustments. Production rules cannot be tested until client-approved examples and expected outputs are provided.
+Android notification structure is controlled by WhatsApp and the device/OS version. Real-device fixtures may still require conservative parser or identity adjustments. Release signing and final manual recipient-selection/Send verification require private credentials and an authorized physical device.

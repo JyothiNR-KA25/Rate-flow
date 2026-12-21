@@ -57,6 +57,7 @@ kotlin {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.sqldelight.android.driver)
         }
 
@@ -89,8 +90,8 @@ android {
         applicationId = "com.rateflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -130,6 +131,7 @@ sqldelight {
     databases {
         create("RateFlowDatabase") {
             packageName.set("com.rateflow.data.database")
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
         }
     }
 }
@@ -141,7 +143,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "RateFlow"
-            packageVersion = "0.1.3"
+            packageVersion = "0.2.0"
             description = "Local-first rate message approval workflow"
             vendor = "RateFlow"
             windows {

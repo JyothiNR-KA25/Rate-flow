@@ -1,0 +1,30 @@
+CREATE TABLE automation_rule (
+    id TEXT NOT NULL PRIMARY KEY,
+    rule_name TEXT NOT NULL,
+    is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+    source_conversation_id TEXT,
+    include_keywords TEXT NOT NULL,
+    exclude_keywords TEXT NOT NULL,
+    keyword_match_mode TEXT NOT NULL,
+    content_regex TEXT,
+    fts_labels TEXT NOT NULL,
+    gs_rate_labels TEXT NOT NULL,
+    calculation_input_field TEXT NOT NULL,
+    transaction_identification_method TEXT NOT NULL,
+    calculation_rule_id TEXT NOT NULL,
+    template_id TEXT NOT NULL,
+    destination_conversation_id TEXT,
+    priority INTEGER NOT NULL,
+    rule_version INTEGER NOT NULL,
+    strip_tokens TEXT NOT NULL,
+    minimum_input_value TEXT,
+    maximum_input_value TEXT,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (source_conversation_id) REFERENCES monitored_conversation(id) ON DELETE SET NULL,
+    FOREIGN KEY (calculation_rule_id) REFERENCES calculation_rule(id) ON DELETE RESTRICT,
+    FOREIGN KEY (template_id) REFERENCES message_template(id) ON DELETE RESTRICT,
+    FOREIGN KEY (destination_conversation_id) REFERENCES destination_conversation(id) ON DELETE SET NULL
+);
+
+CREATE INDEX automation_rule_active_priority_idx
+ON automation_rule(is_active, priority DESC, rule_name COLLATE NOCASE);

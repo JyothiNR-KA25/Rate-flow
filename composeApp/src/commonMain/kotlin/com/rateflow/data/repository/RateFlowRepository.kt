@@ -2,15 +2,19 @@ package com.rateflow.data.repository
 
 import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.domain.model.ApprovalStatus
+import com.rateflow.domain.model.AutomationRuleDefinition
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.CalculationResult
 import com.rateflow.domain.model.CalculationRuleDefinition
 import com.rateflow.domain.model.ConversationType
 import com.rateflow.domain.model.DestinationConversation
+import com.rateflow.domain.model.KeywordMatchMode
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
 import com.rateflow.domain.model.ParseResult
 import com.rateflow.domain.model.ProcessingIssue
 import com.rateflow.domain.model.TransactionType
+import com.rateflow.domain.model.TransactionIdentificationMethod
 import com.rateflow.domain.model.ValidationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -108,6 +112,8 @@ data class HistoryItem(
     val receivedAtEpochMillis: Long,
     val sourceConversation: String,
     val transactionType: TransactionType,
+    val ftsValue: String?,
+    val gsRateValue: String?,
     val originalRate: String?,
     val calculatedRate: String?,
     val status: String,
@@ -138,13 +144,31 @@ interface RateFlowRepository {
     suspend fun isDuplicate(fingerprint: String): Boolean
     suspend fun seedDefaultConfiguration(updatedAtEpochMillis: Long)
     suspend fun getActiveCalculationRule(transactionType: TransactionType): CalculationRuleDefinition?
+    suspend fun getCalculationRule(id: String): CalculationRuleDefinition?
     suspend fun getActiveTemplate(transactionType: TransactionType): MessageTemplate?
+    suspend fun getTemplate(id: String): MessageTemplate?
+    suspend fun getDestinationConversation(id: String): DestinationConversation?
+    suspend fun saveAutomationRule(rule: AutomationRuleDefinition, updatedAtEpochMillis: Long)
+    suspend fun getAutomationRules(): List<AutomationRuleDefinition>
+    suspend fun deleteAutomationRule(id: String)
     suspend fun saveProcessingDetails(record: ProcessingDetailsRecord)
     suspend fun getApprovalQueue(): List<ApprovalQueueItem>
     suspend fun updateApprovalStatus(
         generatedMessageId: String,
         status: ApprovalStatus,
         rejectionReason: String?,
+        updatedAtEpochMillis: Long,
+    )
+    suspend fun updateGeneratedMessageContent(
+        generatedMessageId: String,
+        generatedContent: String,
+        auditEventId: String,
+        updatedAtEpochMillis: Long,
+    )
+    suspend fun updateGeneratedMessageDestination(
+        generatedMessageId: String,
+        destinationConversationId: String?,
+        auditEventId: String,
         updatedAtEpochMillis: Long,
     )
     suspend fun getCalculationRules(): List<CalculationRuleDefinition>
@@ -154,13 +178,16 @@ interface RateFlowRepository {
     suspend fun getHistory(): List<HistoryItem>
     suspend fun getNotificationReprocessContext(notificationId: String): NotificationReprocessContext?
     suspend fun getSetting(key: String): String?
+    suspend fun getSettings(): Map<String, String>
     suspend fun putSetting(key: String, value: String, updatedAtEpochMillis: Long)
+    suspend fun protectExistingSensitiveData()
     suspend fun deleteNotificationsBefore(cutoffEpochMillis: Long)
     suspend fun clearLocalData()
 }
 
 class SqlDelightRateFlowRepository(
     database: RateFlowDatabase,
+    private val protector: SensitiveValueProtector = PlaintextSensitiveValueProtector,
 ) : RateFlowRepository {
     private val queries = database.rateFlowQueries
 
@@ -168,14 +195,14 @@ class SqlDelightRateFlowRepository(
         queries.transaction {
             queries.insertConversation(
                 id = conversation.id,
-                display_name = conversation.displayName,
+                display_name = protector.protect(conversation.displayName),
                 conversation_type = conversation.type.name,
                 is_enabled = conversation.isEnabled.asLong(),
                 default_transaction_type = conversation.defaultTransactionType?.name,
                 last_observed_at = conversation.lastObservedAtEpochMillis,
             )
             queries.updateConversation(
-                display_name = conversation.displayName,
+                display_name = protector.protect(conversation.displayName),
                 conversation_type = conversation.type.name,
                 is_enabled = conversation.isEnabled.asLong(),
                 default_transaction_type = conversation.defaultTransactionType?.name,
@@ -189,7 +216,7 @@ class SqlDelightRateFlowRepository(
         queries.selectConversations().executeAsList().map { row ->
             MonitoredConversation(
                 id = row.id,
-                displayName = row.display_name,
+                displayName = protector.reveal(row.display_name),
                 type = row.conversation_type.toConversationType(),
                 isEnabled = row.is_enabled == 1L,
                 defaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
@@ -209,15 +236,15 @@ class SqlDelightRateFlowRepository(
             queries.transaction {
                 queries.insertDestinationConversation(
                     id = conversation.id,
-                    destination_label = conversation.label,
-                    display_name = conversation.displayName,
+                    destination_label = protector.protect(conversation.label),
+                    display_name = protector.protect(conversation.displayName),
                     conversation_type = conversation.type.name,
                     is_active = conversation.isActive.asLong(),
                     last_selected_at = conversation.lastSelectedAtEpochMillis,
                 )
                 queries.updateDestinationConversation(
-                    destination_label = conversation.label,
-                    display_name = conversation.displayName,
+                    destination_label = protector.protect(conversation.label),
+                    display_name = protector.protect(conversation.displayName),
                     conversation_type = conversation.type.name,
                     is_active = conversation.isActive.asLong(),
                     last_selected_at = conversation.lastSelectedAtEpochMillis,
@@ -230,8 +257,8 @@ class SqlDelightRateFlowRepository(
         queries.selectDestinationConversations().executeAsList().map { row ->
             DestinationConversation(
                 id = row.id,
-                label = row.destination_label,
-                displayName = row.display_name,
+                label = protector.reveal(row.destination_label),
+                displayName = protector.reveal(row.display_name),
                 type = row.conversation_type.toConversationType(),
                 isActive = row.is_active == 1L,
                 lastSelectedAtEpochMillis = row.last_selected_at,
@@ -249,18 +276,18 @@ class SqlDelightRateFlowRepository(
         queries.transaction {
             queries.insertTemplate(
                 id = template.id,
-                template_name = template.name,
+                template_name = protector.protect(template.name),
                 transaction_type = template.transactionType.name,
-                template_content = template.content,
+                template_content = protector.protect(template.content),
                 is_active = template.isActive.asLong(),
                 template_version = template.version.toLong(),
                 is_demonstration = template.isDemonstration.asLong(),
                 updated_at = 0L,
             )
             queries.updateTemplate(
-                template_name = template.name,
+                template_name = protector.protect(template.name),
                 transaction_type = template.transactionType.name,
-                template_content = template.content,
+                template_content = protector.protect(template.content),
                 is_active = template.isActive.asLong(),
                 template_version = template.version.toLong(),
                 is_demonstration = template.isDemonstration.asLong(),
@@ -274,9 +301,9 @@ class SqlDelightRateFlowRepository(
         queries.selectTemplates().executeAsList().map { row ->
             MessageTemplate(
                 id = row.id,
-                name = row.template_name,
+                name = protector.reveal(row.template_name),
                 transactionType = row.transaction_type.toTransactionType(),
-                content = row.template_content,
+                content = protector.reveal(row.template_content),
                 isActive = row.is_active == 1L,
                 version = row.template_version.toInt(),
                 isDemonstration = row.is_demonstration == 1L,
@@ -294,7 +321,7 @@ class SqlDelightRateFlowRepository(
                     conversation_id = record.conversationId,
                     package_name = record.packageName,
                     received_at = record.receivedAtEpochMillis,
-                    content_retained = record.contentRetained,
+                    content_retained = record.contentRetained?.let(protector::protect),
                     is_demonstration = record.isDemonstration.asLong(),
                 )
                 inserted = queries.lastChangeCount().executeAsOne() == 1L
@@ -347,9 +374,9 @@ class SqlDelightRateFlowRepository(
                 rules.forEach { rule ->
                     queries.insertCalculationRule(
                         id = rule.id,
-                        rule_name = rule.name,
+                        rule_name = protector.protect(rule.name),
                         transaction_type = rule.transactionType.name,
-                        adjustment_value = rule.adjustment.toPlainString(),
+                        adjustment_value = protector.protect(rule.adjustment.toPlainString()),
                         decimal_precision = rule.decimalPrecision.toLong(),
                         rounding_mode = rule.roundingMode,
                         rule_version = rule.version.toLong(),
@@ -361,9 +388,9 @@ class SqlDelightRateFlowRepository(
                 templates.forEach { template ->
                     queries.insertTemplate(
                         id = template.id,
-                        template_name = template.name,
+                        template_name = protector.protect(template.name),
                         transaction_type = template.transactionType.name,
-                        template_content = template.content,
+                        template_content = protector.protect(template.content),
                         is_active = template.isActive.asLong(),
                         template_version = template.version.toLong(),
                         is_demonstration = template.isDemonstration.asLong(),
@@ -379,9 +406,9 @@ class SqlDelightRateFlowRepository(
         queries.selectActiveCalculationRuleByType(transactionType.name).executeAsOneOrNull()?.let { row ->
             CalculationRuleDefinition(
                 id = row.id,
-                name = row.rule_name,
+                name = protector.reveal(row.rule_name),
                 transactionType = row.transaction_type.toTransactionType(),
-                adjustment = com.rateflow.domain.model.FixedDecimal.parse(row.adjustment_value),
+                adjustment = com.rateflow.domain.model.FixedDecimal.parse(protector.reveal(row.adjustment_value)),
                 decimalPrecision = row.decimal_precision.toInt(),
                 roundingMode = row.rounding_mode,
                 version = row.rule_version.toInt(),
@@ -396,9 +423,9 @@ class SqlDelightRateFlowRepository(
             queries.selectActiveTemplateByType(transactionType.name).executeAsOneOrNull()?.let { row ->
                 MessageTemplate(
                     id = row.id,
-                    name = row.template_name,
+                    name = protector.reveal(row.template_name),
                     transactionType = row.transaction_type.toTransactionType(),
-                    content = row.template_content,
+                    content = protector.reveal(row.template_content),
                     isActive = row.is_active == 1L,
                     version = row.template_version.toInt(),
                     isDemonstration = row.is_demonstration == 1L,
@@ -406,14 +433,145 @@ class SqlDelightRateFlowRepository(
             }
         }
 
+    override suspend fun getCalculationRule(id: String): CalculationRuleDefinition? =
+        withContext(Dispatchers.Default) {
+            queries.selectCalculationRuleById(id).executeAsOneOrNull()?.let { row ->
+                CalculationRuleDefinition(
+                    id = row.id,
+                    name = protector.reveal(row.rule_name),
+                    transactionType = row.transaction_type.toTransactionType(),
+                    adjustment = com.rateflow.domain.model.FixedDecimal.parse(protector.reveal(row.adjustment_value)),
+                    decimalPrecision = row.decimal_precision.toInt(),
+                    roundingMode = row.rounding_mode,
+                    version = row.rule_version.toInt(),
+                    isActive = row.is_active == 1L,
+                    isDemonstration = row.is_demonstration == 1L,
+                )
+            }
+        }
+
+    override suspend fun getTemplate(id: String): MessageTemplate? = withContext(Dispatchers.Default) {
+        queries.selectTemplateById(id).executeAsOneOrNull()?.let { row ->
+            MessageTemplate(
+                id = row.id,
+                name = protector.reveal(row.template_name),
+                transactionType = row.transaction_type.toTransactionType(),
+                content = protector.reveal(row.template_content),
+                isActive = row.is_active == 1L,
+                version = row.template_version.toInt(),
+                isDemonstration = row.is_demonstration == 1L,
+            )
+        }
+    }
+
+    override suspend fun getDestinationConversation(id: String): DestinationConversation? =
+        withContext(Dispatchers.Default) {
+            queries.selectDestinationConversationById(id).executeAsOneOrNull()?.let { row ->
+                DestinationConversation(
+                    id = row.id,
+                    label = protector.reveal(row.destination_label),
+                    displayName = protector.reveal(row.display_name),
+                    type = row.conversation_type.toConversationType(),
+                    isActive = row.is_active == 1L,
+                    lastSelectedAtEpochMillis = row.last_selected_at,
+                )
+            }
+        }
+
+    override suspend fun saveAutomationRule(rule: AutomationRuleDefinition, updatedAtEpochMillis: Long) {
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.insertAutomationRule(
+                    id = rule.id,
+                    rule_name = protector.protect(rule.name),
+                    is_active = rule.isActive.asLong(),
+                    source_conversation_id = rule.sourceConversationId,
+                    include_keywords = protector.protect(rule.includeKeywords.toStorageList()),
+                    exclude_keywords = protector.protect(rule.excludeKeywords.toStorageList()),
+                    keyword_match_mode = rule.keywordMatchMode.name,
+                    content_regex = rule.contentRegex?.let(protector::protect),
+                    fts_labels = protector.protect(rule.ftsLabels.toStorageList()),
+                    gs_rate_labels = protector.protect(rule.gsRateLabels.toStorageList()),
+                    calculation_input_field = rule.calculationInputField.name,
+                    transaction_identification_method = rule.transactionIdentificationMethod.name,
+                    calculation_rule_id = rule.calculationRuleId,
+                    template_id = rule.templateId,
+                    destination_conversation_id = rule.destinationConversationId,
+                    priority = rule.priority.toLong(),
+                    rule_version = rule.version.toLong(),
+                    strip_tokens = protector.protect(rule.stripTokens.toStorageList()),
+                    minimum_input_value = rule.minimumInputValue?.toPlainString()?.let(protector::protect),
+                    maximum_input_value = rule.maximumInputValue?.toPlainString()?.let(protector::protect),
+                    updated_at = updatedAtEpochMillis,
+                )
+                queries.updateAutomationRule(
+                    rule_name = protector.protect(rule.name),
+                    is_active = rule.isActive.asLong(),
+                    source_conversation_id = rule.sourceConversationId,
+                    include_keywords = protector.protect(rule.includeKeywords.toStorageList()),
+                    exclude_keywords = protector.protect(rule.excludeKeywords.toStorageList()),
+                    keyword_match_mode = rule.keywordMatchMode.name,
+                    content_regex = rule.contentRegex?.let(protector::protect),
+                    fts_labels = protector.protect(rule.ftsLabels.toStorageList()),
+                    gs_rate_labels = protector.protect(rule.gsRateLabels.toStorageList()),
+                    calculation_input_field = rule.calculationInputField.name,
+                    transaction_identification_method = rule.transactionIdentificationMethod.name,
+                    calculation_rule_id = rule.calculationRuleId,
+                    template_id = rule.templateId,
+                    destination_conversation_id = rule.destinationConversationId,
+                    priority = rule.priority.toLong(),
+                    rule_version = rule.version.toLong(),
+                    strip_tokens = protector.protect(rule.stripTokens.toStorageList()),
+                    minimum_input_value = rule.minimumInputValue?.toPlainString()?.let(protector::protect),
+                    maximum_input_value = rule.maximumInputValue?.toPlainString()?.let(protector::protect),
+                    updated_at = updatedAtEpochMillis,
+                    id = rule.id,
+                )
+            }
+        }
+    }
+
+    override suspend fun getAutomationRules(): List<AutomationRuleDefinition> = withContext(Dispatchers.Default) {
+        queries.selectAutomationRules().executeAsList().map { row ->
+            AutomationRuleDefinition(
+                id = row.id,
+                name = protector.reveal(row.rule_name),
+                isActive = row.is_active == 1L,
+                sourceConversationId = row.source_conversation_id,
+                includeKeywords = protector.reveal(row.include_keywords).toStorageList(),
+                excludeKeywords = protector.reveal(row.exclude_keywords).toStorageList(),
+                keywordMatchMode = row.keyword_match_mode.toKeywordMatchMode(),
+                contentRegex = row.content_regex?.let(protector::reveal),
+                ftsLabels = protector.reveal(row.fts_labels).toStorageList(),
+                gsRateLabels = protector.reveal(row.gs_rate_labels).toStorageList(),
+                calculationInputField = row.calculation_input_field.toCalculationInputField(),
+                transactionIdentificationMethod = row.transaction_identification_method.toTransactionIdentificationMethod(),
+                calculationRuleId = row.calculation_rule_id,
+                templateId = row.template_id,
+                destinationConversationId = row.destination_conversation_id,
+                priority = row.priority.toInt(),
+                version = row.rule_version.toInt(),
+                stripTokens = protector.reveal(row.strip_tokens).toStorageList(),
+                minimumInputValue = row.minimum_input_value?.let(protector::reveal)?.let(com.rateflow.domain.model.FixedDecimal::parse),
+                maximumInputValue = row.maximum_input_value?.let(protector::reveal)?.let(com.rateflow.domain.model.FixedDecimal::parse),
+            )
+        }
+    }
+
+    override suspend fun deleteAutomationRule(id: String) {
+        withContext(Dispatchers.Default) {
+            queries.deleteAutomationRule(id)
+        }
+    }
+
     override suspend fun saveProcessingDetails(record: ProcessingDetailsRecord) =
         withContext(Dispatchers.Default) {
             queries.transaction {
                 queries.insertParsedRate(
                     id = record.parsedRateId,
                     notification_id = record.notificationId,
-                    fts_value = record.parseResult.fts?.toPlainString(),
-                    gs_rate_value = record.parseResult.gsRate?.toPlainString(),
+                    fts_value = record.parseResult.fts?.toPlainString()?.let(protector::protect),
+                    gs_rate_value = record.parseResult.gsRate?.toPlainString()?.let(protector::protect),
                     transaction_type = record.parseResult.transactionType.name,
                     parser_rule_version = record.parseResult.parserRuleVersion,
                     parsed_at = record.processedAtEpochMillis,
@@ -423,7 +581,7 @@ class SqlDelightRateFlowRepository(
                     parsed_rate_id = record.parsedRateId,
                     is_valid = record.validationResult.isValid.asLong(),
                     issue_codes = record.validationResult.issues.joinToString("|") { it.code },
-                    issue_messages = record.validationResult.issues.joinToString("\n") { it.message },
+                    issue_messages = protector.protect(record.validationResult.issues.joinToString("\n") { it.message }),
                     validated_at = record.processedAtEpochMillis,
                 )
 
@@ -436,9 +594,9 @@ class SqlDelightRateFlowRepository(
                         id = calculationId,
                         parsed_rate_id = record.parsedRateId,
                         calculation_rule_id = rule.id,
-                        original_value = calculation.originalValue.toPlainString(),
-                        adjustment_value = calculation.factor.toPlainString(),
-                        calculated_value = calculation.value.toPlainString(),
+                        original_value = protector.protect(calculation.originalValue.toPlainString()),
+                        adjustment_value = protector.protect(calculation.factor.toPlainString()),
+                        calculated_value = protector.protect(calculation.value.toPlainString()),
                         rule_version = calculation.ruleVersion.toLong(),
                         calculated_at = record.processedAtEpochMillis,
                     )
@@ -457,7 +615,7 @@ class SqlDelightRateFlowRepository(
                         calculation_result_id = calculationId,
                         message_template_id = record.template.id,
                         destination_conversation_id = record.destinationConversationId,
-                        generated_content = record.generatedMessage,
+                        generated_content = protector.protect(record.generatedMessage),
                         template_version = record.template.version.toLong(),
                         is_demonstration = record.isDemonstration.asLong(),
                         created_at = record.processedAtEpochMillis,
@@ -484,7 +642,7 @@ class SqlDelightRateFlowRepository(
                         notification_id = record.notificationId,
                         stage = event.stage,
                         event_status = event.status,
-                        detail = event.detail,
+                        detail = event.detail?.let(protector::protect),
                         occurred_at = event.occurredAtEpochMillis,
                     )
                 }
@@ -493,7 +651,7 @@ class SqlDelightRateFlowRepository(
                         id = "${record.validationId}-error-$index",
                         notification_id = record.notificationId,
                         error_code = issue.code,
-                        error_message = issue.message,
+                        error_message = protector.protect(issue.message),
                         stage = "VALIDATION",
                         occurred_at = record.processedAtEpochMillis,
                     )
@@ -507,25 +665,25 @@ class SqlDelightRateFlowRepository(
                 approvalId = row.approval_id,
                 generatedMessageId = row.generated_message_id,
                 status = row.approval_status.toApprovalStatus(),
-                sourceConversation = row.source_conversation ?: "Unknown conversation",
+                sourceConversation = row.source_conversation?.let(protector::reveal) ?: "Unknown conversation",
                 destinationConversationId = row.destination_conversation_id,
-                destinationLabel = row.destination_label,
-                destinationDisplayName = row.destination_display_name,
-                sourceContent = row.content_retained,
+                destinationLabel = row.destination_label?.let(protector::reveal),
+                destinationDisplayName = row.destination_display_name?.let(protector::reveal),
+                sourceContent = row.content_retained?.let(protector::reveal),
                 transactionType = row.transaction_type.toTransactionType(),
-                ftsValue = row.fts_value,
-                gsRateValue = row.gs_rate_value,
-                calculationInputValue = row.original_value,
-                calculationFactor = row.adjustment_value,
-                calculatedValue = row.calculated_value,
+                ftsValue = row.fts_value?.let(protector::reveal),
+                gsRateValue = row.gs_rate_value?.let(protector::reveal),
+                calculationInputValue = protector.reveal(row.original_value),
+                calculationFactor = protector.reveal(row.adjustment_value),
+                calculatedValue = protector.reveal(row.calculated_value),
                 decimalPrecision = row.decimal_precision.toInt(),
                 roundingMode = row.rounding_mode,
-                generatedMessage = row.generated_content,
-                ruleName = row.rule_name,
-                templateName = row.template_name,
+                generatedMessage = protector.reveal(row.generated_content),
+                ruleName = protector.reveal(row.rule_name),
+                templateName = protector.reveal(row.template_name),
                 templateVersion = row.template_version.toInt(),
                 isValidationValid = row.is_valid == 1L,
-                validationMessages = row.issue_messages,
+                validationMessages = protector.reveal(row.issue_messages),
                 isDemonstration = row.is_demonstration == 1L,
                 createdAtEpochMillis = row.created_at,
                 updatedAtEpochMillis = row.updated_at,
@@ -541,7 +699,12 @@ class SqlDelightRateFlowRepository(
     ) {
         withContext(Dispatchers.Default) {
             queries.transaction {
-                queries.updateApprovalStatus(status.name, rejectionReason, updatedAtEpochMillis, generatedMessageId)
+                queries.updateApprovalStatus(
+                    status.name,
+                    rejectionReason?.let(protector::protect),
+                    updatedAtEpochMillis,
+                    generatedMessageId,
+                )
                 val notificationId = queries.selectNotificationIdByGeneratedMessage(generatedMessageId).executeAsOneOrNull()
                 if (notificationId != null) {
                     val stage = when (status) {
@@ -558,10 +721,51 @@ class SqlDelightRateFlowRepository(
                         notification_id = notificationId,
                         stage = stage,
                         event_status = "SUCCEEDED",
-                        detail = detail,
+                        detail = protector.protect(detail),
                         occurred_at = updatedAtEpochMillis,
                     )
                 }
+            }
+        }
+    }
+
+    override suspend fun updateGeneratedMessageContent(
+        generatedMessageId: String,
+        generatedContent: String,
+        auditEventId: String,
+        updatedAtEpochMillis: Long,
+    ) {
+        require(generatedContent.isNotBlank()) { "Generated message cannot be empty." }
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.updateGeneratedMessageContent(protector.protect(generatedContent), generatedMessageId)
+                queries.invalidateApprovalForGeneratedMessage(updatedAtEpochMillis, generatedMessageId)
+                queries.insertGeneratedMessageAuditEvent(
+                    auditEventId,
+                    protector.protect("Generated message content edited; approval invalidated."),
+                    updatedAtEpochMillis,
+                    generatedMessageId,
+                )
+            }
+        }
+    }
+
+    override suspend fun updateGeneratedMessageDestination(
+        generatedMessageId: String,
+        destinationConversationId: String?,
+        auditEventId: String,
+        updatedAtEpochMillis: Long,
+    ) {
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.updateGeneratedMessageDestination(destinationConversationId, generatedMessageId)
+                queries.invalidateApprovalForGeneratedMessage(updatedAtEpochMillis, generatedMessageId)
+                queries.insertGeneratedMessageAuditEvent(
+                    auditEventId,
+                    protector.protect("Destination selection changed; approval invalidated."),
+                    updatedAtEpochMillis,
+                    generatedMessageId,
+                )
             }
         }
     }
@@ -570,9 +774,9 @@ class SqlDelightRateFlowRepository(
         queries.selectCalculationRules().executeAsList().map { row ->
             CalculationRuleDefinition(
                 id = row.id,
-                name = row.rule_name,
+                name = protector.reveal(row.rule_name),
                 transactionType = row.transaction_type.toTransactionType(),
-                adjustment = com.rateflow.domain.model.FixedDecimal.parse(row.adjustment_value),
+                adjustment = com.rateflow.domain.model.FixedDecimal.parse(protector.reveal(row.adjustment_value)),
                 decimalPrecision = row.decimal_precision.toInt(),
                 roundingMode = row.rounding_mode,
                 version = row.rule_version.toInt(),
@@ -606,7 +810,7 @@ class SqlDelightRateFlowRepository(
                     id = row.id,
                     stage = row.stage,
                     status = row.event_status,
-                    detail = row.detail,
+                    detail = row.detail?.let(protector::reveal),
                     occurredAtEpochMillis = row.occurred_at,
                 )
             }
@@ -618,16 +822,18 @@ class SqlDelightRateFlowRepository(
                 notificationId = row.notification_id,
                 conversationId = row.conversation_id,
                 packageName = row.package_name,
-                contentRetained = row.content_retained,
+                contentRetained = row.content_retained?.let(protector::reveal),
                 isDemonstration = row.is_demonstration == 1L,
                 sourceDefaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
                 receivedAtEpochMillis = row.received_at,
-                sourceConversation = row.source_conversation ?: "Unknown conversation",
+                sourceConversation = row.source_conversation?.let(protector::reveal) ?: "Unknown conversation",
                 transactionType = row.transaction_type?.toTransactionType() ?: TransactionType.UNKNOWN,
-                originalRate = row.original_value,
-                calculatedRate = row.calculated_value,
+                ftsValue = row.fts_value?.let(protector::reveal),
+                gsRateValue = row.gs_rate_value?.let(protector::reveal),
+                originalRate = row.original_value?.let(protector::reveal),
+                calculatedRate = row.calculated_value?.let(protector::reveal),
                 status = inferHistoryStatus(row.approval_status, row.issue_codes, row.issue_messages),
-                issueMessages = row.issue_messages.orEmpty(),
+                issueMessages = row.issue_messages?.let(protector::reveal).orEmpty(),
             )
         }
     }
@@ -639,22 +845,142 @@ class SqlDelightRateFlowRepository(
                     notificationId = row.notification_id,
                     conversationId = row.conversation_id,
                     packageName = row.package_name,
-                    contentRetained = row.content_retained,
+                    contentRetained = row.content_retained?.let(protector::reveal),
                     isDemonstration = row.is_demonstration == 1L,
                     receivedAtEpochMillis = row.received_at,
-                    sourceConversation = row.source_conversation,
+                    sourceConversation = row.source_conversation?.let(protector::reveal),
                     sourceDefaultTransactionType = row.default_transaction_type.toDefaultTransactionType(),
                 )
             }
         }
 
     override suspend fun getSetting(key: String): String? = withContext(Dispatchers.Default) {
-        queries.selectSetting(key).executeAsOneOrNull()
+        queries.selectSetting(key).executeAsOneOrNull()?.let(protector::reveal)
+    }
+
+    override suspend fun getSettings(): Map<String, String> = withContext(Dispatchers.Default) {
+        queries.selectSettingsForProtection().executeAsList().associate { row ->
+            row.setting_key to protector.reveal(row.setting_value)
+        }
     }
 
     override suspend fun putSetting(key: String, value: String, updatedAtEpochMillis: Long) {
         withContext(Dispatchers.Default) {
-            queries.upsertSetting(key, value, updatedAtEpochMillis)
+            queries.upsertSetting(key, protector.protect(value), updatedAtEpochMillis)
+        }
+    }
+
+    override suspend fun protectExistingSensitiveData() {
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.selectSettingsForProtection().executeAsList().forEach { row ->
+                    queries.upsertSetting(row.setting_key, protector.protect(row.setting_value), row.updated_at)
+                }
+                queries.selectConversations().executeAsList().forEach { row ->
+                    queries.updateConversation(
+                        display_name = protector.protect(row.display_name),
+                        conversation_type = row.conversation_type,
+                        is_enabled = row.is_enabled,
+                        default_transaction_type = row.default_transaction_type,
+                        last_observed_at = row.last_observed_at,
+                        id = row.id,
+                    )
+                }
+                queries.selectDestinationConversations().executeAsList().forEach { row ->
+                    queries.updateDestinationConversation(
+                        destination_label = protector.protect(row.destination_label),
+                        display_name = protector.protect(row.display_name),
+                        conversation_type = row.conversation_type,
+                        is_active = row.is_active,
+                        last_selected_at = row.last_selected_at,
+                        id = row.id,
+                    )
+                }
+                queries.selectCalculationRules().executeAsList().forEach { row ->
+                    queries.updateCalculationRule(
+                        rule_name = protector.protect(row.rule_name),
+                        transaction_type = row.transaction_type,
+                        adjustment_value = protector.protect(row.adjustment_value),
+                        decimal_precision = row.decimal_precision,
+                        rounding_mode = row.rounding_mode,
+                        rule_version = row.rule_version,
+                        is_active = row.is_active,
+                        is_demonstration = row.is_demonstration,
+                        updated_at = row.updated_at,
+                        id = row.id,
+                    )
+                }
+                queries.selectTemplates().executeAsList().forEach { row ->
+                    queries.updateTemplate(
+                        template_name = protector.protect(row.template_name),
+                        transaction_type = row.transaction_type,
+                        template_content = protector.protect(row.template_content),
+                        is_active = row.is_active,
+                        template_version = row.template_version,
+                        is_demonstration = row.is_demonstration,
+                        updated_at = row.updated_at,
+                        id = row.id,
+                    )
+                }
+                queries.selectAutomationRules().executeAsList().forEach { row ->
+                    queries.updateAutomationRule(
+                        rule_name = protector.protect(row.rule_name),
+                        is_active = row.is_active,
+                        source_conversation_id = row.source_conversation_id,
+                        include_keywords = protector.protect(row.include_keywords),
+                        exclude_keywords = protector.protect(row.exclude_keywords),
+                        keyword_match_mode = row.keyword_match_mode,
+                        content_regex = row.content_regex?.let(protector::protect),
+                        fts_labels = protector.protect(row.fts_labels),
+                        gs_rate_labels = protector.protect(row.gs_rate_labels),
+                        calculation_input_field = row.calculation_input_field,
+                        transaction_identification_method = row.transaction_identification_method,
+                        calculation_rule_id = row.calculation_rule_id,
+                        template_id = row.template_id,
+                        destination_conversation_id = row.destination_conversation_id,
+                        priority = row.priority,
+                        rule_version = row.rule_version,
+                        strip_tokens = protector.protect(row.strip_tokens),
+                        minimum_input_value = row.minimum_input_value?.let(protector::protect),
+                        maximum_input_value = row.maximum_input_value?.let(protector::protect),
+                        updated_at = row.updated_at,
+                        id = row.id,
+                    )
+                }
+                queries.selectNotificationsForProtection().executeAsList().forEach { row ->
+                    queries.updateNotificationContentProtected(row.content_retained?.let(protector::protect), row.id)
+                }
+                queries.selectParsedRatesForProtection().executeAsList().forEach { row ->
+                    queries.updateParsedRateProtected(
+                        row.fts_value?.let(protector::protect),
+                        row.gs_rate_value?.let(protector::protect),
+                        row.id,
+                    )
+                }
+                queries.selectValidationResultsForProtection().executeAsList().forEach { row ->
+                    queries.updateValidationMessagesProtected(protector.protect(row.issue_messages), row.id)
+                }
+                queries.selectCalculationResultsForProtection().executeAsList().forEach { row ->
+                    queries.updateCalculationResultProtected(
+                        protector.protect(row.original_value),
+                        protector.protect(row.adjustment_value),
+                        protector.protect(row.calculated_value),
+                        row.id,
+                    )
+                }
+                queries.selectGeneratedMessagesForProtection().executeAsList().forEach { row ->
+                    queries.updateGeneratedMessageContent(protector.protect(row.generated_content), row.id)
+                }
+                queries.selectApprovalReasonsForProtection().executeAsList().forEach { row ->
+                    queries.updateApprovalReasonProtected(row.rejection_reason?.let(protector::protect), row.id)
+                }
+                queries.selectProcessingEventsForProtection().executeAsList().forEach { row ->
+                    queries.updateProcessingEventDetailProtected(row.detail?.let(protector::protect), row.id)
+                }
+                queries.selectErrorsForProtection().executeAsList().forEach { row ->
+                    queries.updateErrorMessageProtected(protector.protect(row.error_message), row.id)
+                }
+            }
         }
     }
 
@@ -674,6 +1000,7 @@ class SqlDelightRateFlowRepository(
             queries.deleteValidationResults()
             queries.deleteParsedRates()
             queries.deleteIncomingNotifications()
+            queries.deleteAutomationRules()
             queries.deleteMessageTemplates()
             queries.deleteCalculationRules()
             queries.deleteDestinationConversations()
@@ -685,9 +1012,9 @@ class SqlDelightRateFlowRepository(
     private fun upsertCalculationRule(rule: CalculationRuleDefinition, updatedAtEpochMillis: Long) {
         queries.insertCalculationRule(
             id = rule.id,
-            rule_name = rule.name,
+            rule_name = protector.protect(rule.name),
             transaction_type = rule.transactionType.name,
-            adjustment_value = rule.adjustment.toPlainString(),
+            adjustment_value = protector.protect(rule.adjustment.toPlainString()),
             decimal_precision = rule.decimalPrecision.toLong(),
             rounding_mode = rule.roundingMode,
             rule_version = rule.version.toLong(),
@@ -696,9 +1023,9 @@ class SqlDelightRateFlowRepository(
             updated_at = updatedAtEpochMillis,
         )
         queries.updateCalculationRule(
-            rule_name = rule.name,
+            rule_name = protector.protect(rule.name),
             transaction_type = rule.transactionType.name,
-            adjustment_value = rule.adjustment.toPlainString(),
+            adjustment_value = protector.protect(rule.adjustment.toPlainString()),
             decimal_precision = rule.decimalPrecision.toLong(),
             rounding_mode = rule.roundingMode,
             rule_version = rule.version.toLong(),
@@ -712,18 +1039,18 @@ class SqlDelightRateFlowRepository(
     private fun upsertTemplate(template: MessageTemplate, updatedAtEpochMillis: Long) {
         queries.insertTemplate(
             id = template.id,
-            template_name = template.name,
+            template_name = protector.protect(template.name),
             transaction_type = template.transactionType.name,
-            template_content = template.content,
+            template_content = protector.protect(template.content),
             is_active = template.isActive.asLong(),
             template_version = template.version.toLong(),
             is_demonstration = template.isDemonstration.asLong(),
             updated_at = updatedAtEpochMillis,
         )
         queries.updateTemplate(
-            template_name = template.name,
+            template_name = protector.protect(template.name),
             transaction_type = template.transactionType.name,
-            template_content = template.content,
+            template_content = protector.protect(template.content),
             is_active = template.isActive.asLong(),
             template_version = template.version.toLong(),
             is_demonstration = template.isDemonstration.asLong(),
@@ -745,6 +1072,22 @@ class SqlDelightRateFlowRepository(
             "PREPARED_IN_WHATSAPP" -> ApprovalStatus.OPENED_IN_WHATSAPP
             else -> ApprovalStatus.entries.firstOrNull { it.name == this } ?: ApprovalStatus.PROCESSING_FAILED
         }
+
+    private fun String.toKeywordMatchMode(): KeywordMatchMode =
+        KeywordMatchMode.entries.firstOrNull { it.name == this } ?: KeywordMatchMode.ANY
+
+    private fun String.toCalculationInputField(): CalculationInputField =
+        CalculationInputField.entries.firstOrNull { it.name == this } ?: CalculationInputField.FTS
+
+    private fun String.toTransactionIdentificationMethod(): TransactionIdentificationMethod =
+        TransactionIdentificationMethod.entries.firstOrNull { it.name == this }
+            ?: TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT
+
+    private fun List<String>.toStorageList(): String =
+        map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\u001F")
+
+    private fun String.toStorageList(): List<String> =
+        takeIf { it.isNotEmpty() }?.split("\u001F").orEmpty()
 
     private fun inferHistoryStatus(
         approvalStatus: String?,

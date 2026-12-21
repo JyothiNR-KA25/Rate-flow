@@ -8,12 +8,14 @@ import com.rateflow.domain.calculator.CalculationEngine
 import com.rateflow.domain.calculator.DeterministicCalculationEngine
 import com.rateflow.domain.format.formatEpochDate
 import com.rateflow.domain.format.formatEpochTime
+import com.rateflow.domain.format.formatDecimalForMessage
 import com.rateflow.domain.model.ApprovalStatus
 import com.rateflow.domain.model.CalculationResult
 import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.ParseResult
 import com.rateflow.domain.model.ProcessingIssue
 import com.rateflow.domain.model.RawNotification
+import com.rateflow.domain.model.TransactionIdentificationMethod
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.domain.model.ValidationResult
 import com.rateflow.domain.parser.DemonstrationRateParser
@@ -49,7 +51,9 @@ enum class ProcessingStage {
     CONVERSATION_FILTER,
     NORMALIZATION,
     DUPLICATE_CHECK,
+    RULE_MATCHING,
     EXTRACTION,
+    MANUAL_CORRECTION,
     TRANSACTION_IDENTIFICATION,
     VALIDATION,
     CALCULATION,
@@ -74,9 +78,12 @@ data class WorkflowInput(
     val isManualInput: Boolean,
     val sourceDefaultTransactionType: TransactionType? = null,
     val manualTransactionOverride: TransactionType? = null,
+    val manualFtsOverride: com.rateflow.domain.model.FixedDecimal? = null,
+    val manualGsRateOverride: com.rateflow.domain.model.FixedDecimal? = null,
     val calculationInputField: CalculationInputField = CalculationInputField.FTS,
     val ftsLabels: List<String> = listOf("FTS"),
     val gsRateLabels: List<String> = listOf("G/S Rate"),
+    val useGroupingSeparators: Boolean = true,
     val retainRawContent: Boolean = false,
     val sourceNotificationKey: String? = null,
 )
@@ -99,6 +106,7 @@ class ProcessingWorkflow(
     private val calculator: CalculationEngine = DeterministicCalculationEngine(),
     private val templateEngine: TemplateEngine = DeterministicTemplateEngine(),
     private val notificationNormalizer: NotificationNormalizer = NotificationNormalizer(),
+    private val automationRuleMatcher: AutomationRuleMatcher = AutomationRuleMatcher(),
 ) {
     suspend fun process(input: WorkflowInput): WorkflowResult {
         val stages = mutableListOf<WorkflowStageResult>()
@@ -173,20 +181,91 @@ class ProcessingWorkflow(
         }
         stages += success(ProcessingStage.DUPLICATE_CHECK, "Notification fingerprint is new.")
 
-        val parser: RateParser = DemonstrationRateParser(
-            ftsLabels = input.ftsLabels,
-            gsRateLabels = input.gsRateLabels,
+        val automationRules = repository.getAutomationRules()
+        val automationSelection = automationRules.takeIf { it.isNotEmpty() }?.let { rules ->
+            automationRuleMatcher.select(rules, input.conversationId, normalizedContent)
+        }
+        if (automationSelection != null && automationSelection.selectedRule == null) {
+            stages += WorkflowStageResult(
+                ProcessingStage.RULE_MATCHING,
+                false,
+                automationSelection.issues.joinToString(" ") { it.message },
+            )
+            val fallbackParser = DemonstrationRateParser(input.ftsLabels, input.gsRateLabels)
+            val fallbackParseResult = applyTransactionIdentification(
+                parseResult = fallbackParser.parse(normalizedContent),
+                method = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
+                sourceDefault = input.sourceDefaultTransactionType,
+                manualOverride = input.manualTransactionOverride,
+            )
+            val ruleValidation = ValidationResult(automationSelection.issues)
+            persist(
+                notificationId = notificationId,
+                parsedRateId = idGenerator.create("parsed-rate"),
+                parseResult = fallbackParseResult,
+                validationId = idGenerator.create("validation"),
+                validation = ruleValidation,
+                timestamp = input.receivedAtEpochMillis,
+                stages = stages,
+            )
+            return WorkflowResult(
+                disposition = WorkflowDisposition.INCOMPLETE,
+                approvalStatus = ApprovalStatus.NEEDS_MANUAL_REVIEW,
+                parseResult = fallbackParseResult,
+                validationResult = ruleValidation,
+                calculationResult = null,
+                generatedMessage = null,
+                generatedMessageId = null,
+                issues = ruleValidation.issues,
+                stages = stages,
+            )
+        }
+        val automationRule = automationSelection?.selectedRule
+        stages += success(
+            ProcessingStage.RULE_MATCHING,
+            automationRule?.let { "Matched automation rule ${it.name} v${it.version}." }
+                ?: "No automation rules configured; using global processing configuration.",
         )
-        val parseResult = parser.parse(normalizedContent)
-        val parseResultWithSide = applySourceDefaultSide(
+
+        val parsingContent = automationRule?.stripTokens.orEmpty().fold(normalizedContent) { value, token ->
+            if (token.isBlank()) value else value.replace(token, "", ignoreCase = true)
+        }
+        val parser: RateParser = DemonstrationRateParser(
+            ftsLabels = automationRule?.ftsLabels ?: input.ftsLabels,
+            gsRateLabels = automationRule?.gsRateLabels ?: input.gsRateLabels,
+        )
+        val calculationInputField = automationRule?.calculationInputField ?: input.calculationInputField
+        val parsedNotification = parser.parse(parsingContent)
+        val parseResult = applyManualFieldCorrections(
+            parsedNotification,
+            input.manualFtsOverride,
+            input.manualGsRateOverride,
+        )
+        if (input.manualFtsOverride != null || input.manualGsRateOverride != null) {
+            stages += success(
+                ProcessingStage.MANUAL_CORRECTION,
+                "User-supplied extracted values replaced notification-derived values for this processing attempt.",
+            )
+        }
+        val parseResultWithSide = applyTransactionIdentification(
             parseResult = parseResult,
+            method = automationRule?.transactionIdentificationMethod
+                ?: TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
             sourceDefault = input.sourceDefaultTransactionType,
             manualOverride = input.manualTransactionOverride,
         )
         stages += WorkflowStageResult(
             ProcessingStage.EXTRACTION,
-            parseResultWithSide.fts != null && parseResultWithSide.gsRate != null,
-            if (parseResultWithSide.fts != null && parseResultWithSide.gsRate != null) "Required rate fields extracted." else "Required fields are incomplete.",
+            parseResultWithSide.fts != null &&
+                (calculationInputField == CalculationInputField.FTS || parseResultWithSide.gsRate != null),
+            if (
+                parseResultWithSide.fts != null &&
+                (calculationInputField == CalculationInputField.FTS || parseResultWithSide.gsRate != null)
+            ) {
+                "Required rate fields extracted."
+            } else {
+                "Required fields are incomplete."
+            },
         )
         stages += WorkflowStageResult(
             ProcessingStage.TRANSACTION_IDENTIFICATION,
@@ -194,13 +273,24 @@ class ProcessingWorkflow(
             "Transaction classification: ${parseResultWithSide.transactionType.name}.",
         )
 
-        val rule = repository.getActiveCalculationRule(parseResultWithSide.transactionType)
-        val template = repository.getActiveTemplate(parseResultWithSide.transactionType)
+        val rule = automationRule?.let { repository.getCalculationRule(it.calculationRuleId) }
+            ?: repository.getActiveCalculationRule(parseResultWithSide.transactionType)
+        val template = automationRule?.let { repository.getTemplate(it.templateId) }
+            ?: repository.getActiveTemplate(parseResultWithSide.transactionType)
         val activeDestinations = repository.getDestinationConversations().filter { it.isActive }
         val destinationIssues = mutableListOf<ProcessingIssue>()
-        val resolvedDestination = when (activeDestinations.size) {
-            1 -> activeDestinations.single()
-            0 -> {
+        val boundDestination = automationRule?.destinationConversationId?.let { repository.getDestinationConversation(it) }
+        val resolvedDestination = when {
+            automationRule?.destinationConversationId != null && boundDestination?.isActive == true -> boundDestination
+            automationRule?.destinationConversationId != null -> {
+                destinationIssues += ProcessingIssue(
+                    "DESTINATION_NOT_CONFIGURED",
+                    "The destination bound to the matched automation rule is unavailable or inactive.",
+                )
+                null
+            }
+            activeDestinations.size == 1 -> activeDestinations.single()
+            activeDestinations.isEmpty() -> {
                 destinationIssues += ProcessingIssue(
                     "DESTINATION_NOT_CONFIGURED",
                     "No active destination conversation is configured.",
@@ -246,12 +336,31 @@ class ProcessingWorkflow(
             )
         }
         val validator = DeterministicValidator(rule?.decimalPrecision ?: 2)
-        val selectedInputValue = when (input.calculationInputField) {
+        val selectedInputValue = when (calculationInputField) {
             CalculationInputField.FTS -> parseResultWithSide.fts
             CalculationInputField.GS_RATE -> parseResultWithSide.gsRate
         }
-        val validationBase = validator.validate(parseResultWithSide, rule != null, template != null, input.calculationInputField)
-        val validation = ValidationResult((validationBase.issues + destinationIssues).distinctBy { it.code })
+        val configurationIssues = buildList {
+            if (rule != null && (!rule.isActive || rule.transactionType != parseResultWithSide.transactionType)) {
+                add(ProcessingIssue("CALCULATION_RULE_CONFLICT", "Bound calculation rule is inactive or does not match the transaction side."))
+            }
+            if (template != null && (!template.isActive || template.transactionType != parseResultWithSide.transactionType)) {
+                add(ProcessingIssue("TEMPLATE_CONFLICT", "Bound template is inactive or does not match the transaction side."))
+            }
+            val minimum = automationRule?.minimumInputValue
+            val maximum = automationRule?.maximumInputValue
+            if (minimum != null && maximum != null && minimum > maximum) {
+                add(ProcessingIssue("AUTOMATION_RULE_BOUNDS_INVALID", "Automation rule minimum value is greater than its maximum value."))
+            } else if (selectedInputValue != null &&
+                ((minimum != null && selectedInputValue < minimum) || (maximum != null && selectedInputValue > maximum))
+            ) {
+                add(ProcessingIssue("CALCULATION_INPUT_OUT_OF_BOUNDS", "Calculation input is outside the configured automation-rule bounds."))
+            }
+        }
+        val validationBase = validator.validate(parseResultWithSide, rule != null, template != null, calculationInputField)
+        val validation = ValidationResult(
+            (validationBase.issues + destinationIssues + configurationIssues).distinctBy { it.code },
+        )
         stages += WorkflowStageResult(
             ProcessingStage.VALIDATION,
             validation.isValid,
@@ -289,7 +398,7 @@ class ProcessingWorkflow(
         }
 
         val calculation = calculator.calculate(
-            inputField = input.calculationInputField,
+            inputField = calculationInputField,
             parseResultWithSide.transactionType,
             selectedInputValue,
             rule.adjustment,
@@ -303,13 +412,15 @@ class ProcessingWorkflow(
 
         val templateValues = parseResultWithSide.fields.toMutableMap().apply {
             put("transaction_type", parseResultWithSide.transactionType.name)
-            put("adjusted_rate", calculation.value.toPlainString())
+            parseResultWithSide.fts?.let { put("fts", formatDecimalForMessage(it, input.useGroupingSeparators)) }
+            parseResultWithSide.gsRate?.let { put("gs_rate", formatDecimalForMessage(it, input.useGroupingSeparators)) }
+            put("adjusted_rate", formatDecimalForMessage(calculation.value, input.useGroupingSeparators))
             put("date", formatEpochDate(input.receivedAtEpochMillis))
             put("time", formatEpochTime(input.receivedAtEpochMillis))
             input.conversationDisplayName?.takeIf { it.isNotBlank() }?.let { put("source_name", it) }
             when (parseResultWithSide.transactionType) {
-                TransactionType.BUY -> put("buy_rate", calculation.value.toPlainString())
-                TransactionType.SELL -> put("sell_rate", calculation.value.toPlainString())
+                TransactionType.BUY -> put("buy_rate", formatDecimalForMessage(calculation.value, input.useGroupingSeparators))
+                TransactionType.SELL -> put("sell_rate", formatDecimalForMessage(calculation.value, input.useGroupingSeparators))
                 else -> Unit
             }
         }
@@ -458,10 +569,90 @@ class ProcessingWorkflow(
             "INVALID_TRANSACTION",
             "TRANSACTION_SIDE_CONFLICT",
             "RULE_CONFLICT",
+            "AUTOMATION_RULE_CONFLICT",
+            "AUTOMATION_RULE_NOT_MATCHED",
+            "AUTOMATION_RULE_REGEX_INVALID",
+            "MANUAL_TRANSACTION_REQUIRED",
+            "SOURCE_DEFAULT_UNAVAILABLE",
+            "CALCULATION_RULE_CONFLICT",
+            "TEMPLATE_CONFLICT",
             "MISSING_CALCULATION_INPUT",
             "DESTINATION_AMBIGUOUS",
         )
         return validation.issues.any { issue -> issue.code in manualReviewCodes }
+    }
+
+    private fun applyTransactionIdentification(
+        parseResult: ParseResult,
+        method: TransactionIdentificationMethod,
+        sourceDefault: TransactionType?,
+        manualOverride: TransactionType?,
+    ): ParseResult = when (method) {
+        TransactionIdentificationMethod.KEYWORD -> applySourceDefaultSide(
+            parseResult = parseResult,
+            sourceDefault = null,
+            manualOverride = manualOverride,
+        )
+        TransactionIdentificationMethod.SOURCE_DEFAULT -> {
+            val validDefault = sourceDefault?.takeIf { it in setOf(TransactionType.BUY, TransactionType.SELL) }
+            if (validDefault == null && manualOverride == null) {
+                parseResult.copy(
+                    transactionType = TransactionType.UNKNOWN,
+                    fields = parseResult.fields + mapOf("transaction_type" to TransactionType.UNKNOWN.name),
+                    issues = (parseResult.issues + ProcessingIssue(
+                        "SOURCE_DEFAULT_UNAVAILABLE",
+                        "This automation rule requires a configured source-conversation default side.",
+                    )).distinctBy { it.code },
+                )
+            } else {
+                applySourceDefaultSide(parseResult, validDefault, manualOverride)
+            }
+        }
+        TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT -> applySourceDefaultSide(
+            parseResult = parseResult,
+            sourceDefault = sourceDefault,
+            manualOverride = manualOverride,
+        )
+        TransactionIdentificationMethod.MANUAL_REQUIRED -> {
+            val override = manualOverride?.takeIf { it in setOf(TransactionType.BUY, TransactionType.SELL) }
+            if (override == null) {
+                parseResult.copy(
+                    transactionType = TransactionType.UNKNOWN,
+                    fields = parseResult.fields + mapOf("transaction_type" to TransactionType.UNKNOWN.name),
+                    issues = (parseResult.issues.filterNot {
+                        it.code in setOf("UNKNOWN_TRANSACTION", "AMBIGUOUS_TRANSACTION")
+                    } + ProcessingIssue(
+                        "MANUAL_TRANSACTION_REQUIRED",
+                        "This automation rule requires the user to select BUY or SELL.",
+                    )).distinctBy { it.code },
+                )
+            } else {
+                applySourceDefaultSide(parseResult, null, override)
+            }
+        }
+    }
+
+    private fun applyManualFieldCorrections(
+        parseResult: ParseResult,
+        ftsOverride: com.rateflow.domain.model.FixedDecimal?,
+        gsRateOverride: com.rateflow.domain.model.FixedDecimal?,
+    ): ParseResult {
+        if (ftsOverride == null && gsRateOverride == null) return parseResult
+        val resolvedIssues = parseResult.issues.filterNot { issue ->
+            (ftsOverride != null && issue.code in setOf("MISSING_FTS", "INVALID_FTS", "MULTIPLE_FTS")) ||
+                (gsRateOverride != null && issue.code in setOf("MISSING_GS_RATE", "INVALID_GS_RATE", "MULTIPLE_GS_RATE")) ||
+                issue.code in setOf("EMPTY_CONTENT", "INCOMPLETE_CONTENT")
+        }
+        return parseResult.copy(
+            fts = ftsOverride ?: parseResult.fts,
+            gsRate = gsRateOverride ?: parseResult.gsRate,
+            fields = buildMap {
+                putAll(parseResult.fields)
+                ftsOverride?.let { put("fts", it.toPlainString()) }
+                gsRateOverride?.let { put("gs_rate", it.toPlainString()) }
+            },
+            issues = resolvedIssues,
+        )
     }
 
     private fun applySourceDefaultSide(

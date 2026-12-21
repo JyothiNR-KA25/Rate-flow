@@ -12,6 +12,8 @@ RateFlow requires explicit approval before WhatsApp handoff, blocks original-mes
 
 RateFlow also enforces a single-device and single-WhatsApp-profile binding for notification processing. The first observed Android device ID and WhatsApp package profile are stored locally; mismatches are blocked and surfaced in Settings.
 
+Version 0.2.0 adds persisted automation rules with source/keyword/regex matching, routing priority and conflict review, manual extracted-value correction, generated-message/destination edits with re-approval, Android Keystore AES-GCM protection, passphrase-encrypted backup/restore, configurable bounds/rounding/number formatting, and periodic WorkManager retention cleanup.
+
 ## Technology stack
 
 - Kotlin 2.1.20 and Kotlin Multiplatform
@@ -82,9 +84,9 @@ Desktop data is stored in `%APPDATA%\RateFlow\rateflow.db`.
 .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-Debug APK:
+Versioned debug APK:
 
-`composeApp\build\outputs\apk\debug\composeApp-debug.apk`
+`dist\RateFlow-0.2.0-debug.apk`
 
 Install it on an authorized USB-connected device:
 
@@ -95,7 +97,7 @@ Install it on an authorized USB-connected device:
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices -l
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\composeApp\build\outputs\apk\debug\composeApp-debug.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.2.0-debug.apk"
 ```
 
 5. Open RateFlow and follow onboarding.
@@ -127,8 +129,8 @@ Never commit signing files or passwords. The build rejects partial signing confi
 
 Artifacts:
 
-- `composeApp\build\compose\binaries\main\msi\RateFlow-0.1.3.msi`
-- `composeApp\build\compose\binaries\main\exe\RateFlow-0.1.3.exe`
+- `composeApp\build\compose\binaries\main\msi\RateFlow-0.2.0.msi`
+- `composeApp\build\compose\binaries\main\exe\RateFlow-0.2.0.exe`
 
 Compose downloads its pinned WiX 3.11 packaging tool when needed.
 
@@ -138,13 +140,12 @@ The temporary visible name is configured in Android `strings.xml`, desktop windo
 
 ## Known limitations
 
-- Production parser rules, formulas, templates, precision, and recipient mapping are intentionally unavailable.
 - Android notifications can be truncated, hidden, grouped, or ambiguous; RateFlow stops conservatively.
 - Title-only conversation identity can collide. RateFlow prefers Android shortcut metadata and requires manual verification.
 - Windows cannot read Android notifications or use Android WhatsApp intents.
 - There is no desktop/mobile synchronization.
 - A WhatsApp handoff means only that generated text was prepared; it does not prove a message was sent.
-- Manual reprocessing from History requires retained notification text; if raw content retention was disabled when a record arrived, that item cannot be reprocessed.
-- Notification permission and real WhatsApp behavior still require testing on an authorized physical Android device.
+- Restored sources, destinations, and automation rules remain disabled until reverified on the target device.
+- Final 0.2.0 notification/handoff regression and release-signed installation still require an authorized physical Android device and private signing credentials.
 
-See [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.
+See [the requirements](whatsapp_message_automation_requirements_updated%20%283%29.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.

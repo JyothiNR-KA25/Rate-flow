@@ -2,6 +2,7 @@ package com.rateflow.presentation.rules
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -52,7 +54,7 @@ import java.math.RoundingMode
 @Composable
 fun RulesScreen(
     state: RateFlowUiState,
-    onSave: (CalculationRuleDefinition, String, Int, Boolean) -> Unit,
+    onSave: (CalculationRuleDefinition, String, Int, String, Boolean) -> Unit,
 ) {
     var selectedId by remember { mutableStateOf(state.calculationRules.firstOrNull()?.id) }
     val selected = state.calculationRules.firstOrNull { it.id == selectedId } ?: state.calculationRules.firstOrNull()
@@ -114,7 +116,7 @@ private fun RuleListItem(rule: CalculationRuleDefinition, selected: Boolean, onC
 @Composable
 private fun RuleEditor(
     rule: CalculationRuleDefinition?,
-    onSave: (CalculationRuleDefinition, String, Int, Boolean) -> Unit,
+    onSave: (CalculationRuleDefinition, String, Int, String, Boolean) -> Unit,
     modifier: Modifier,
     includeHeader: Boolean = true,
 ) {
@@ -124,17 +126,19 @@ private fun RuleEditor(
     }
     var adjustment by remember { mutableStateOf(rule.adjustment.toPlainString()) }
     var precision by remember { mutableStateOf(rule.decimalPrecision) }
+    var roundingMode by remember { mutableStateOf(rule.roundingMode) }
     var demonstrationOnly by remember { mutableStateOf(rule.isDemonstration) }
     LaunchedEffect(rule.id, rule.version) {
         adjustment = rule.adjustment.toPlainString()
         precision = rule.decimalPrecision
+        roundingMode = rule.roundingMode
         demonstrationOnly = rule.isDemonstration
     }
     val preview = runCatching {
         val original = FixedDecimal.parse("10000")
         val factor = FixedDecimal.parse(adjustment)
         val rounded = (original.toPlainString().toBigDecimal() * factor.toPlainString().toBigDecimal())
-            .setScale(precision, RoundingMode.HALF_UP)
+            .setScale(precision, RoundingMode.valueOf(roundingMode))
         FixedDecimal.parse(rounded.toPlainString())
             .rounded(precision)
             .toPlainString()
@@ -169,6 +173,21 @@ private fun RuleEditor(
                 IconButton(onClick = { precision = (precision + 1).coerceAtMost(6) }) { Icon(Icons.Outlined.Add, "Increase precision") }
             }
         }
+        Column {
+            Text("Rounding mode", style = MaterialTheme.typography.labelLarge)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
+            ) {
+                listOf("HALF_UP", "HALF_EVEN", "DOWN", "UP", "FLOOR", "CEILING").forEach { mode ->
+                    androidx.compose.material3.FilterChip(
+                        selected = roundingMode == mode,
+                        onClick = { roundingMode = mode },
+                        label = { Text(mode) },
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 Text("Demonstration-only rule", style = MaterialTheme.typography.titleMedium)
@@ -191,7 +210,7 @@ private fun RuleEditor(
                 LabeledValue("Result", preview ?: "Invalid adjustment")
             }
         }
-        Button(onClick = { onSave(rule, adjustment, precision, demonstrationOnly) }, enabled = preview != null) {
+        Button(onClick = { onSave(rule, adjustment, precision, roundingMode, demonstrationOnly) }, enabled = preview != null) {
             Text(if (demonstrationOnly) "Save demonstration rule" else "Save production rule")
         }
         Text(

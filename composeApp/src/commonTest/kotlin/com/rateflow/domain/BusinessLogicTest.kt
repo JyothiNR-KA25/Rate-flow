@@ -1,6 +1,7 @@
 package com.rateflow.domain
 
 import com.rateflow.domain.calculator.DeterministicCalculationEngine
+import com.rateflow.domain.format.formatDecimalForMessage
 import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.FixedDecimal
 import com.rateflow.domain.model.MessageTemplate
@@ -116,6 +117,14 @@ class BusinessLogicTest {
     }
 
     @Test
+    fun formatsTemplateNumbersWithConfigurableGrouping() {
+        val value = FixedDecimal.parse("10100.00")
+
+        assertEquals("10,100.00", formatDecimalForMessage(value, useGrouping = true))
+        assertEquals("10100.00", formatDecimalForMessage(value, useGrouping = false))
+    }
+
+    @Test
     fun validatesRequiredFieldsPrecisionRuleAndTemplate() {
         val validator = DeterministicValidator(decimalPrecision = 2)
         val valid = parser.parse("FTS: 2650\nG/S Rate: 85.50\nSELL")
@@ -132,6 +141,29 @@ class BusinessLogicTest {
         assertFalse(validator.validate(excessivePrecision, true, true, CalculationInputField.GS_RATE).isValid)
         assertFalse(validator.validate(valid, hasCalculationRule = false, hasTemplate = true, calculationInputField = CalculationInputField.FTS).isValid)
         assertFalse(validator.validate(valid, hasCalculationRule = true, hasTemplate = false, calculationInputField = CalculationInputField.FTS).isValid)
+    }
+
+    @Test
+    fun treatsGsRateAsOptionalOnlyWhenFtsIsCalculationInput() {
+        val validator = DeterministicValidator(decimalPrecision = 2)
+        val ftsOnly = parser.parse("FTS: 10000\nBUY")
+
+        assertTrue(
+            validator.validate(
+                ftsOnly,
+                hasCalculationRule = true,
+                hasTemplate = true,
+                calculationInputField = CalculationInputField.FTS,
+            ).isValid,
+        )
+        assertFalse(
+            validator.validate(
+                ftsOnly,
+                hasCalculationRule = true,
+                hasTemplate = true,
+                calculationInputField = CalculationInputField.GS_RATE,
+            ).isValid,
+        )
     }
 
     @Test

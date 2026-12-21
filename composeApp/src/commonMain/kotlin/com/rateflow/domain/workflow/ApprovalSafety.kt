@@ -96,10 +96,13 @@ class SendingEligibilityPolicy {
         }
         if (
             request.originalMessage != null &&
-            request.generatedMessage.trim() == request.originalMessage.trim()
+            canonicalMessage(request.generatedMessage) == canonicalMessage(request.originalMessage)
         ) {
             issues += ProcessingIssue("ORIGINAL_MESSAGE_BLOCKED", "The original message cannot be forwarded.")
         }
         return EligibilityResult(issues)
     }
+
+    private fun canonicalMessage(value: String): String =
+        value.lowercase().filter(Char::isLetterOrDigit)
 }

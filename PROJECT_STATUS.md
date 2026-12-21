@@ -1,10 +1,10 @@
 # RateFlow Project Status
 
-Last updated: 2026-12-13
+Last updated: 2026-12-21
 
 ## Current phase
 
-Phase 12 - Initial development packaging complete; physical-device integration pending
+Phase 12 - Requirements implementation complete; final physical-device and release-signing validation pending
 
 ## Verified environment
 
@@ -40,6 +40,12 @@ Phase 12 - Initial development packaging complete; physical-device integration p
 - Passed an emulator UI smoke test through onboarding, dashboard, Test console, and approval-queue generation.
 - Added strict numeric-token extraction for WhatsApp notifications that flatten lines or add punctuation between fields.
 - Added explicit single-device and single-WhatsApp-profile binding enforcement for notification processing.
+- Implemented persisted automation rules with source, keyword, restricted-regex, priority, conflict, extraction, calculation, template, and destination bindings.
+- Implemented audited manual FTS/G/S correction, generated-message editing, destination changes, and automatic approval invalidation.
+- Added Android Keystore AES-GCM protection with automatic plaintext-to-encrypted migration for sensitive stored values.
+- Added passphrase-encrypted configuration backup/restore with safe device-binding exclusion and disabled-on-restore routing.
+- Added configurable currency/unit stripping, numeric bounds, rounding mode, and grouped number formatting.
+- Added WorkManager periodic retention cleanup and executable v1-to-current SQLDelight migration coverage.
 
 ## Concise implementation plan
 
@@ -57,24 +63,23 @@ Phase 12 - Initial development packaging complete; physical-device integration p
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 21 passed, 0 failed
-- Android JVM tests: 16 passed, 0 failed
-- Android emulator instrumentation tests: 4 passed, 0 failed
+- Automated desktop/common tests: 45 passed, 0 failed
+- Android JVM tests: 27 passed, 0 failed
+- Android emulator instrumentation tests: 5 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal runtime logs
-- Android emulator/device test: blocked until an emulator or authorized device is available
-- Real WhatsApp notification test: not executed; requires an authorized physical device and user consent
+- Android 15 emulator instrumentation and UI smoke tests: passed
+- Physical-device WhatsApp capture and approval flow: manually verified on 0.1.3; final 0.2.0 regression pending
 
 ## Current blockers
 
-- Device authorization and notification-listener access will require manual user action for real-device testing.
-- Client-approved rule/template content still requires business sign-off before release, even though production processing is now enforced in-app.
-- Release signing credentials have not been provided; only debug APK generation can be automated safely.
+- Final 0.2.0 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.1.3-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.1.3.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.1.3.exe`
+- Android debug APK: `dist/RateFlow-0.2.0-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.2.0.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.2.0.exe`
 
 ## Decisions
 

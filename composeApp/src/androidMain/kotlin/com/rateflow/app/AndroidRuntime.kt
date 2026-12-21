@@ -4,6 +4,7 @@ import android.content.Context
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
+import com.rateflow.data.repository.AndroidKeystoreSensitiveValueProtector
 import com.rateflow.di.RateFlowComponent
 import com.rateflow.domain.workflow.IdGenerator
 import com.rateflow.platform.AndroidPlatformServices
@@ -23,7 +24,10 @@ class AndroidRuntime private constructor(
                 context = context.applicationContext,
                 name = "rateflow.db",
             )
-            val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+            val repository = SqlDelightRateFlowRepository(
+                RateFlowDatabase(driver),
+                AndroidKeystoreSensitiveValueProtector(),
+            )
             val platformServices = AndroidPlatformServices(context.applicationContext)
             return AndroidRuntime(
                 component = RateFlowComponent(

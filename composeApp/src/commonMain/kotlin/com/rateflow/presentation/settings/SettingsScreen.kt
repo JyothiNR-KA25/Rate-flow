@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.presentation.RateFlowUiState
@@ -53,15 +56,20 @@ fun SettingsScreen(
     onSetProductionProcessing: (Boolean) -> Unit,
     onSetCalculationInputField: (CalculationInputField) -> Unit,
     onSetExtractionLabels: (String, String) -> Unit,
+    onSetGroupingSeparators: (Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRefreshCapabilities: () -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
     onSetRetentionDays: (Int) -> Unit,
     onSetRetainRaw: (Boolean) -> Unit,
     onRestoreDefaults: () -> Unit,
+    onExportBackup: (String) -> Unit,
+    onRestoreBackup: (String) -> Unit,
     onClearData: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    var backupMode by remember { mutableStateOf<String?>(null) }
+    var backupPassphrase by remember { mutableStateOf("") }
     var ftsLabels by remember(state.ftsLabels) { mutableStateOf(state.ftsLabels) }
     var gsRateLabels by remember(state.gsRateLabels) { mutableStateOf(state.gsRateLabels) }
     LazyColumn(
@@ -159,6 +167,14 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 OutlinedButton(onClick = { onSetExtractionLabels(ftsLabels, gsRateLabels) }) { Text("Save extraction settings") }
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Use thousands separators", style = MaterialTheme.typography.titleMedium)
+                        Text("Example: 10,100.00 instead of 10100.00 in generated messages.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(state.useGroupingSeparators, onSetGroupingSeparators)
+                }
             }
         }
         item {
@@ -178,7 +194,7 @@ fun SettingsScreen(
         }
         item {
             SettingsCard(Icons.Outlined.Lock, "Privacy and retention") {
-                Text("Raw notification content is not retained by default. Structured values and minimal source metadata remain in application-private local storage.")
+                Text("Source notification content is encrypted and retained by default so approval previews and manual review remain auditable. It follows the configured retention period and is never transmitted.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -215,6 +231,16 @@ fun SettingsScreen(
             }
         }
         item {
+            SettingsCard(Icons.Outlined.Save, "Encrypted backup and restore") {
+                Text("Export configuration as a passphrase-encrypted file. Device authorization is never included, and restored routing stays disabled until verified.")
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                    Button(onClick = { backupPassphrase = ""; backupMode = "export" }) { Text("Export backup") }
+                    OutlinedButton(onClick = { backupPassphrase = ""; backupMode = "restore" }) { Text("Restore backup") }
+                }
+            }
+        }
+        item {
             SettingsCard(Icons.Outlined.DeleteForever, "Local data management") {
                 Text("Delete all RateFlow conversations, records, approvals, templates, rules, settings, and errors from this platform.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
@@ -237,6 +263,45 @@ fun SettingsScreen(
                 Button(onClick = { onClearData(); confirmClear = false }) { Text("Delete permanently") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+    if (backupMode != null) {
+        val restoring = backupMode == "restore"
+        AlertDialog(
+            onDismissRequest = { backupMode = null; backupPassphrase = "" },
+            title = { Text(if (restoring) "Restore encrypted backup" else "Export encrypted backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                    Text(
+                        if (restoring) {
+                            "Choose the backup file next. Restored source, destination, and automation entries are disabled until you verify them."
+                        } else {
+                            "Remember this passphrase. It is not stored and the backup cannot be restored without it."
+                        },
+                    )
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it },
+                        label = { Text("Backup passphrase") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    Text("Minimum 8 characters", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (restoring) onRestoreBackup(backupPassphrase) else onExportBackup(backupPassphrase)
+                        backupMode = null
+                        backupPassphrase = ""
+                    },
+                    enabled = backupPassphrase.length >= 8,
+                ) { Text(if (restoring) "Choose and restore" else "Choose export location") }
+            },
+            dismissButton = {
+                TextButton(onClick = { backupMode = null; backupPassphrase = "" }) { Text("Cancel") }
+            },
         )
     }
 }

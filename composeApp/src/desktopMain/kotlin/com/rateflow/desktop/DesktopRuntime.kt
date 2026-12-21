@@ -8,11 +8,17 @@ import com.rateflow.domain.workflow.IdGenerator
 import com.rateflow.platform.PlatformActionResult
 import com.rateflow.platform.PlatformCapabilities
 import com.rateflow.platform.PlatformServices
+import com.rateflow.platform.PlatformTextResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.UUID
+import javax.swing.JFileChooser
+import javax.swing.SwingUtilities
+import javax.swing.filechooser.FileNameExtensionFilter
 
 class DesktopRuntime private constructor(
     val component: RateFlowComponent,
@@ -80,7 +86,7 @@ internal class DesktopPlatformServices : PlatformServices {
 
     override fun capabilities(): PlatformCapabilities = PlatformCapabilities(
         platformName = "Windows desktop",
-        applicationVersion = "0.1.3",
+        applicationVersion = "0.2.0",
         supportsNotificationAccess = false,
         notificationAccessGranted = false,
         notificationListenerConnected = false,
@@ -98,4 +104,40 @@ internal class DesktopPlatformServices : PlatformServices {
         succeeded = false,
         message = "WhatsApp message preparation is disabled on Windows.",
     )
+
+    override suspend fun saveEncryptedBackup(suggestedFileName: String, content: String): PlatformActionResult =
+        withContext(Dispatchers.IO) {
+            val chooser = JFileChooser().apply {
+                dialogTitle = "Export encrypted RateFlow backup"
+                selectedFile = java.io.File(suggestedFileName)
+                fileFilter = FileNameExtensionFilter("RateFlow encrypted backup (*.rfbackup)", "rfbackup")
+            }
+            if (showOnEdt { chooser.showSaveDialog(null) } != JFileChooser.APPROVE_OPTION) {
+                return@withContext PlatformActionResult(false, "Backup export cancelled.")
+            }
+            val selected = chooser.selectedFile
+            val target = if (selected.name.endsWith(".rfbackup", true)) selected else java.io.File(selected.parentFile, "${selected.name}.rfbackup")
+            target.writeText(content)
+            PlatformActionResult(true, "Encrypted backup exported to ${target.absolutePath}.")
+        }
+
+    override suspend fun openEncryptedBackup(): PlatformTextResult = withContext(Dispatchers.IO) {
+        val chooser = JFileChooser().apply {
+            dialogTitle = "Restore encrypted RateFlow backup"
+            fileFilter = FileNameExtensionFilter("RateFlow encrypted backup (*.rfbackup)", "rfbackup")
+        }
+        if (showOnEdt { chooser.showOpenDialog(null) } != JFileChooser.APPROVE_OPTION) {
+            return@withContext PlatformTextResult(false, "Backup restore cancelled.")
+        }
+        val selected = chooser.selectedFile
+        require(selected.length() <= 10L * 1024L * 1024L) { "Backup exceeds the 10 MB safety limit." }
+        PlatformTextResult(true, "Encrypted backup selected.", selected.readText())
+    }
+
+    private fun <T> showOnEdt(action: () -> T): T {
+        if (SwingUtilities.isEventDispatchThread()) return action()
+        var result: Result<T>? = null
+        SwingUtilities.invokeAndWait { result = runCatching(action) }
+        return checkNotNull(result).getOrThrow()
+    }
 }

@@ -97,7 +97,8 @@ class RateFlowNotificationListenerService : NotificationListenerService() {
                     calculationInputField = calculationInputField,
                     ftsLabels = ftsLabels,
                     gsRateLabels = gsRateLabels,
-                    retainRawContent = runtime.repository.getSetting("retain_raw_notifications") == "true",
+                    useGroupingSeparators = runtime.repository.getSetting("use_grouping_separators") != "false",
+                    retainRawContent = runtime.repository.getSetting("retain_raw_notifications") != "false",
                     sourceNotificationKey = posted.key,
                 ),
             )

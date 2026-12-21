@@ -84,6 +84,12 @@ class AndroidPlatformServices(
         }
     }
 
+    override suspend fun saveEncryptedBackup(suggestedFileName: String, content: String): PlatformActionResult =
+        BackupTransferCoordinator.export(context, suggestedFileName, content)
+
+    override suspend fun openEncryptedBackup(): PlatformTextResult =
+        BackupTransferCoordinator.import(context)
+
     private fun installedWhatsAppPackage(): String? =
         listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { packageName ->
             context.packageManager.getLaunchIntentForPackage(packageName) != null

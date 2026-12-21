@@ -15,6 +15,18 @@ enum class CalculationInputField {
     GS_RATE,
 }
 
+enum class KeywordMatchMode {
+    ANY,
+    ALL,
+}
+
+enum class TransactionIdentificationMethod {
+    KEYWORD,
+    SOURCE_DEFAULT,
+    KEYWORD_THEN_SOURCE_DEFAULT,
+    MANUAL_REQUIRED,
+}
+
 enum class ApprovalStatus {
     PENDING_APPROVAL,
     NEEDS_MANUAL_REVIEW,
@@ -204,6 +216,29 @@ data class DestinationConversation(
     val type: ConversationType,
     val isActive: Boolean,
     val lastSelectedAtEpochMillis: Long?,
+)
+
+data class AutomationRuleDefinition(
+    val id: String,
+    val name: String,
+    val isActive: Boolean,
+    val sourceConversationId: String?,
+    val includeKeywords: List<String>,
+    val excludeKeywords: List<String>,
+    val keywordMatchMode: KeywordMatchMode,
+    val contentRegex: String?,
+    val ftsLabels: List<String>,
+    val gsRateLabels: List<String>,
+    val calculationInputField: CalculationInputField,
+    val transactionIdentificationMethod: TransactionIdentificationMethod,
+    val calculationRuleId: String,
+    val templateId: String,
+    val destinationConversationId: String?,
+    val priority: Int,
+    val version: Int,
+    val stripTokens: List<String> = emptyList(),
+    val minimumInputValue: FixedDecimal? = null,
+    val maximumInputValue: FixedDecimal? = null,
 )
 
 data class RawNotification(

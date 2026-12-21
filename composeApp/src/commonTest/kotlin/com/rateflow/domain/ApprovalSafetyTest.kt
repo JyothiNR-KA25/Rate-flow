@@ -67,5 +67,6 @@ class ApprovalSafetyTest {
         assertFalse(policy.evaluate(base.copy(approvalStatus = ApprovalStatus.PENDING_APPROVAL)).isEligible)
         assertFalse(policy.evaluate(base.copy(isValidationValid = false)).isEligible)
         assertFalse(policy.evaluate(base.copy(generatedMessage = checkNotNull(base.originalMessage))).isEligible)
+        assertFalse(policy.evaluate(base.copy(generatedMessage = "fts 2650 | g/s rate 85.50 | buy")).isEligible)
     }
 }

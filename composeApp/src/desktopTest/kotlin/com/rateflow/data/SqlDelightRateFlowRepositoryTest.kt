@@ -3,13 +3,20 @@ package com.rateflow.data
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.data.repository.IncomingNotificationRecord
+import com.rateflow.data.repository.SensitiveValueProtector
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
+import com.rateflow.domain.model.AutomationRuleDefinition
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.ConversationType
 import com.rateflow.domain.model.DestinationConversation
+import com.rateflow.domain.model.KeywordMatchMode
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
+import com.rateflow.domain.model.TransactionIdentificationMethod
 import com.rateflow.domain.model.TransactionType
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -109,5 +116,127 @@ class SqlDelightRateFlowRepositoryTest {
         assertTrue(repository.isDuplicate("recent-fingerprint"))
         assertEquals(1, repository.getDashboardSummary().totalProcessed)
         driver.close()
+    }
+
+    @Test
+    fun persistsCompleteAutomationRuleConfiguration() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertConversation(
+            MonitoredConversation("source-one", "Source", ConversationType.GROUP, true, null, null),
+        )
+        repository.upsertDestinationConversation(
+            DestinationConversation("destination-one", "Destination", "Target", ConversationType.GROUP, true, null),
+        )
+        val expected = AutomationRuleDefinition(
+            id = "automation-one",
+            name = "Primary rates rule",
+            isActive = true,
+            sourceConversationId = "source-one",
+            includeKeywords = listOf("FTS", "urgent"),
+            excludeKeywords = listOf("ignore"),
+            keywordMatchMode = KeywordMatchMode.ALL,
+            contentRegex = "FTS\\s*:\\s*[0-9,]+",
+            ftsLabels = listOf("FTS", "Final Trade Settlement"),
+            gsRateLabels = listOf("G/S Rate"),
+            calculationInputField = CalculationInputField.FTS,
+            transactionIdentificationMethod = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
+            calculationRuleId = "default-buy-rule-v1",
+            templateId = "default-buy-template-v1",
+            destinationConversationId = "destination-one",
+            priority = 100,
+            version = 3,
+        )
+
+        repository.saveAutomationRule(expected, 1_700_000_000_100)
+
+        assertEquals(expected, repository.getAutomationRules().single())
+        driver.close()
+    }
+
+    @Test
+    fun protectsSensitiveValuesBeforeWritingAndRevealsThemOnRead() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val database = RateFlowDatabase(driver)
+        val protector = object : SensitiveValueProtector {
+            override fun protect(value: String): String = "protected:$value"
+            override fun reveal(value: String): String = value.removePrefix("protected:")
+        }
+        val repository = SqlDelightRateFlowRepository(database, protector)
+        val template = MessageTemplate(
+            id = "protected-template",
+            name = "Private template",
+            transactionType = TransactionType.BUY,
+            content = "Private generated {{adjusted_rate}}",
+            isActive = true,
+            version = 1,
+            isDemonstration = false,
+        )
+
+        repository.saveTemplate(template)
+        repository.putSetting("private-setting", "private-value", 1_700_000_000_000)
+
+        val storedTemplate = database.rateFlowQueries.selectTemplates().executeAsOne()
+        assertTrue(storedTemplate.template_name.startsWith("protected:"))
+        assertTrue(storedTemplate.template_content.startsWith("protected:"))
+        assertTrue(database.rateFlowQueries.selectSetting("private-setting").executeAsOne().startsWith("protected:"))
+        assertEquals(template, repository.getTemplates().single())
+        assertEquals("private-value", repository.getSetting("private-setting"))
+        driver.close()
+    }
+
+    @Test
+    fun migratesExistingPlaintextSensitiveValuesInPlace() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val database = RateFlowDatabase(driver)
+        database.rateFlowQueries.upsertSetting("legacy-setting", "legacy-value", 1L)
+        database.rateFlowQueries.insertTemplate(
+            id = "legacy-template",
+            template_name = "Legacy template",
+            transaction_type = TransactionType.BUY.name,
+            template_content = "Legacy {{adjusted_rate}}",
+            is_active = 1,
+            template_version = 1,
+            is_demonstration = 0,
+            updated_at = 1,
+        )
+        val protector = object : SensitiveValueProtector {
+            override fun protect(value: String): String = if (value.startsWith("protected:")) value else "protected:$value"
+            override fun reveal(value: String): String = value.removePrefix("protected:")
+        }
+        val repository = SqlDelightRateFlowRepository(database, protector)
+
+        repository.protectExistingSensitiveData()
+
+        assertTrue(database.rateFlowQueries.selectSetting("legacy-setting").executeAsOne().startsWith("protected:"))
+        assertTrue(database.rateFlowQueries.selectTemplates().executeAsOne().template_content.startsWith("protected:"))
+        assertEquals("legacy-value", repository.getSetting("legacy-setting"))
+        assertEquals("Legacy {{adjusted_rate}}", repository.getTemplates().single().content)
+        driver.close()
+    }
+
+    @Test
+    fun migratesVersionOneSnapshotToCurrentSchema() {
+        val workspace = Path.of(System.getProperty("user.dir"))
+        val snapshot = listOf(
+            workspace.resolve("composeApp/src/commonMain/sqldelight/databases/1.db"),
+            workspace.resolve("src/commonMain/sqldelight/databases/1.db"),
+        ).firstOrNull(Files::exists) ?: error("Version-one schema snapshot is unavailable.")
+        val migratedFile = Files.createTempFile("rateflow-migration-", ".db")
+        Files.copy(snapshot, migratedFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${migratedFile.toAbsolutePath().toString().replace('\\', '/')}")
+
+        RateFlowDatabase.Schema.migrate(driver, 1, RateFlowDatabase.Schema.version)
+
+        val database = RateFlowDatabase(driver)
+        assertTrue(RateFlowDatabase.Schema.version >= 3)
+        assertTrue(database.rateFlowQueries.selectDestinationConversations().executeAsList().isEmpty())
+        assertTrue(database.rateFlowQueries.selectAutomationRules().executeAsList().isEmpty())
+        driver.close()
+        Files.deleteIfExists(migratedFile)
     }
 }

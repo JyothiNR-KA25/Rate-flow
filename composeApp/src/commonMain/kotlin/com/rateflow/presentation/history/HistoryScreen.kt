@@ -17,7 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,12 +42,14 @@ import com.rateflow.theme.RateFlowSpacing
 @Composable
 fun HistoryScreen(
     state: RateFlowUiState,
-    onReprocess: (notificationId: String, manualTransactionOverride: TransactionType?) -> Unit,
+    onReprocess: (notificationId: String, manualTransactionOverride: TransactionType?, manualFts: String, manualGsRate: String) -> Unit,
     onStatusFilterChange: (String?) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var transactionFilter by remember { mutableStateOf<TransactionType?>(null) }
     var overrides by remember { mutableStateOf<Map<String, TransactionType?>>(emptyMap()) }
+    var ftsCorrections by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var gsRateCorrections by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val filtered = state.history.filter { item ->
         (search.isBlank() || item.sourceConversation.contains(search, true) || item.status.contains(search, true)) &&
             (state.historyStatusFilter == null || item.status == state.historyStatusFilter) &&
@@ -137,6 +139,8 @@ fun HistoryScreen(
                         }
                         if (item.status == "INCOMPLETE" || item.status == "NEEDS_MANUAL_REVIEW") {
                             val selectedOverride = overrides[item.notificationId]
+                            val correctedFts = ftsCorrections[item.notificationId] ?: item.ftsValue.orEmpty()
+                            val correctedGsRate = gsRateCorrections[item.notificationId] ?: item.gsRateValue.orEmpty()
                             Spacer(Modifier.height(RateFlowSpacing.medium))
                             Text("Manual reprocess", style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(RateFlowSpacing.small))
@@ -159,14 +163,35 @@ fun HistoryScreen(
                             }
                             Spacer(Modifier.height(RateFlowSpacing.small))
                             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                                OutlinedTextField(
+                                    value = correctedFts,
+                                    onValueChange = { value -> ftsCorrections = ftsCorrections + (item.notificationId to value) },
+                                    label = { Text("Corrected FTS") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = correctedGsRate,
+                                    onValueChange = { value -> gsRateCorrections = gsRateCorrections + (item.notificationId to value) },
+                                    label = { Text("Corrected G/S Rate") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Spacer(Modifier.height(RateFlowSpacing.small))
+                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                                 Button(
-                                    onClick = { onReprocess(item.notificationId, selectedOverride) },
-                                    enabled = !item.contentRetained.isNullOrBlank(),
+                                    onClick = { onReprocess(item.notificationId, selectedOverride, correctedFts, correctedGsRate) },
+                                    enabled = !item.contentRetained.isNullOrBlank() || correctedFts.isNotBlank() || correctedGsRate.isNotBlank(),
                                 ) {
                                     Text("Reprocess")
                                 }
                                 if (item.contentRetained.isNullOrBlank()) {
-                                    OutlinedButton(onClick = {}, enabled = false) { Text("Raw content unavailable") }
+                                    Text(
+                                        "Raw content unavailable; corrected values will be audited.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }

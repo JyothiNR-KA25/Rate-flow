@@ -12,9 +12,12 @@ flowchart LR
     Workflow --> Validator[Validation engine]
     Workflow --> Calculator[Calculation strategy]
     Workflow --> Template[Template engine]
+    Workflow --> Rules[Automation rule matcher]
     Workflow --> Policy[Approval and sending policies]
     Workflow --> Repo[Repository interface]
     Repo --> SQL[SQLDelight database]
+    Repo --> Protection[Keystore value protection]
+    Store --> Backup[Passphrase-encrypted backup manager]
     Store --> Platform[Platform capability interface]
     Platform --> Android[Android listener and intents]
     Platform --> Windows[Windows unsupported-capability adapter]
@@ -32,25 +35,29 @@ flowchart LR
 
 ### Application and workflow
 
-- Coordinates source verification, allowlisting, normalization, duplicate checks, parsing, validation, calculation, generation, persistence, and queue creation
+- Coordinates source verification, allowlisting, normalization, duplicate checks, automation-rule selection, parsing, validation, calculation, generation, persistence, and queue creation
 - Stops on unsupported, ambiguous, duplicate, incomplete, or unconfigured input
 - Supports explicit production-mode enablement while blocking demonstration configurations from production handoff
+- Supports priority/conflict-aware source, keyword, restricted-regex, extraction, calculation, template, and destination routing
 
 ### Domain
 
-- `FixedDecimal` fixed-point arithmetic with explicit half-up rounding
+- `FixedDecimal` fixed-point arithmetic with configurable decimal precision and rounding
 - Replaceable parser, transaction identifier, validator, calculator, and template interfaces
 - Explicit approval state machine
-- Sending eligibility policy blocks demonstrations, unapproved records, invalid records, blanks, and original-message equality
+- Sending eligibility policy blocks unapproved records, invalid records, blanks, and canonicalized original-message copies
 - No Android, desktop, Compose, or database dependencies
 
 ### Data
 
 - Repository interface isolates SQLDelight
 - Transactions persist the complete processing record consistently
-- Raw notification content defaults to `NULL`
+- Encrypted source notification content is retained by default for approval/audit and follows retention settings
 - Notification fingerprints have a unique constraint
 - Retention cleanup deletes old notification roots and cascades dependent records
+- Android repository values are protected with AES-GCM using a non-exportable Android Keystore key
+- Existing plaintext rows are transactionally upgraded to protected values on startup
+- Configuration backup is serialized and encrypted with PBKDF2-derived AES-GCM keys from a user passphrase
 
 ### Platform
 
@@ -69,7 +76,8 @@ flowchart TD
     D --> E{Duplicate fingerprint?}
     E -- Yes --> Y[Stop as duplicate]
     E -- No --> F[Extract deterministic fields]
-    F --> G[Identify BUY, SELL, UNKNOWN, or AMBIGUOUS]
+    F --> F2[Match priority automation rule]
+    F2 --> G[Identify BUY, SELL, UNKNOWN, or AMBIGUOUS]
     G --> H{Validation passes?}
     H -- No --> I[Persist incomplete/error status]
     H -- Yes --> J[Apply versioned fixed-point strategy]
@@ -104,7 +112,7 @@ stateDiagram-v2
     OPENED_IN_WHATSAPP --> USER_CONFIRMED_SENT: explicit user confirmation
 ```
 
-Demonstration records cannot enter `OPENED_IN_WHATSAPP`. Invalid transitions retain the current state and return a reason.
+Restricted configurations cannot generate eligible production records. Invalid transitions retain the current state and return a reason. Generated-message or destination edits invalidate approval and increment the approval content version.
 
 ## Android notification handling
 
@@ -124,7 +132,7 @@ The Android adapter uses `Intent.ACTION_SEND`, targets an installed official Wha
 
 ## Database design
 
-Schema version 1 includes:
+Schema version 3 includes:
 
 - `application_setting`
 - `monitored_conversation`
@@ -134,12 +142,14 @@ Schema version 1 includes:
 - `calculation_rule`
 - `calculation_result`
 - `message_template`
+- `destination_conversation`
+- `automation_rule`
 - `generated_message`
 - `approval_record`
 - `processing_event`
 - `error_record`
 
-Primary keys, foreign keys, unique fingerprints, checks, and status/time indexes are defined in SQLDelight. Future schema changes must add numbered `.sqm` migrations and migration tests before the schema version changes.
+Primary keys, foreign keys, unique fingerprints, checks, and status/time indexes are defined in SQLDelight. Committed `1.db`, `1.sqm`, and `2.sqm` assets are covered by an executable JDBC migration test.
 
 ## Dependency injection
 
@@ -150,7 +160,10 @@ Primary keys, foreign keys, unique fingerprints, checks, and status/time indexes
 - Android backup disabled
 - No Internet permission
 - Application-private local databases
-- Raw content retention is opt-in and age-limited
+- Sensitive Android values use Keystore-backed AES-GCM encryption
+- Source-content retention is user-controllable and age-limited
+- Periodic WorkManager cleanup applies retention even when the UI is not reopened
+- Backup files use passphrase-derived AES-GCM encryption; device authorization is excluded
 - No message contents written to production logs
 - No hardcoded credentials or release signing secrets
 - Release signing reads four environment variables only

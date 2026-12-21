@@ -24,7 +24,11 @@ class DeterministicValidator(
         hasTemplate: Boolean,
         calculationInputField: CalculationInputField,
     ): ValidationResult {
-        val issues = parseResult.issues.toMutableList()
+        val issues = parseResult.issues
+            .filterNot { issue ->
+                calculationInputField == CalculationInputField.FTS && issue.code == "MISSING_GS_RATE"
+            }
+            .toMutableList()
         if (parseResult.fts == null && issues.none { it.code.contains("FTS") }) {
             issues += ProcessingIssue("MISSING_FTS", "FTS is required.")
         }

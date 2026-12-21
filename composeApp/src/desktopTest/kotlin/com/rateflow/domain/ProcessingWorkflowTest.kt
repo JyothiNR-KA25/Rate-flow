@@ -4,13 +4,17 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
 import com.rateflow.domain.model.ApprovalStatus
+import com.rateflow.domain.model.AutomationRuleDefinition
+import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.CalculationRuleDefinition
 import com.rateflow.domain.model.ConversationType
 import com.rateflow.domain.model.DestinationConversation
 import com.rateflow.domain.model.FixedDecimal
+import com.rateflow.domain.model.KeywordMatchMode
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
 import com.rateflow.domain.model.TransactionType
+import com.rateflow.domain.model.TransactionIdentificationMethod
 import com.rateflow.domain.workflow.ProcessingWorkflow
 import com.rateflow.domain.workflow.SequenceIdGenerator
 import com.rateflow.domain.workflow.WorkflowDisposition
@@ -75,6 +79,31 @@ class ProcessingWorkflowTest {
             updatedAtEpochMillis = 1_700_000_000_500,
         )
         assertEquals(ApprovalStatus.APPROVED, repository.getApprovalQueue().single().status)
+
+        repository.updateGeneratedMessageContent(
+            generatedMessageId = queue.single().generatedMessageId,
+            generatedContent = "Edited generated rate message",
+            auditEventId = "audit-content-edit",
+            updatedAtEpochMillis = 1_700_000_000_600,
+        )
+        val contentEdited = repository.getApprovalQueue().single()
+        assertEquals(ApprovalStatus.PENDING_APPROVAL, contentEdited.status)
+        assertEquals("Edited generated rate message", contentEdited.generatedMessage)
+
+        repository.updateApprovalStatus(
+            generatedMessageId = queue.single().generatedMessageId,
+            status = ApprovalStatus.APPROVED,
+            rejectionReason = null,
+            updatedAtEpochMillis = 1_700_000_000_700,
+        )
+        repository.updateGeneratedMessageDestination(
+            generatedMessageId = queue.single().generatedMessageId,
+            destinationConversationId = "client-destination",
+            auditEventId = "audit-destination-edit",
+            updatedAtEpochMillis = 1_700_000_000_800,
+        )
+        assertEquals(ApprovalStatus.PENDING_APPROVAL, repository.getApprovalQueue().single().status)
+        assertTrue(repository.getRecentActivity().any { it.stage == "MANUAL_EDIT" })
 
         val duplicate = workflow.process(input)
         assertEquals(WorkflowDisposition.DUPLICATE, duplicate.disposition)
@@ -315,4 +344,179 @@ class ProcessingWorkflowTest {
         assertTrue(result.issues.isEmpty())
         driver.close()
     }
+
+    @Test
+    fun automationRuleDrivesExtractionCalculationTemplateAndDestination() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertConversation(
+            MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null),
+        )
+        repository.upsertDestinationConversation(
+            DestinationConversation("client", "Client", "Client", ConversationType.GROUP, true, null),
+        )
+        repository.saveAutomationRule(
+            automationRule(
+                ftsLabels = listOf("Final Trade Settlement"),
+                includeKeywords = listOf("urgent"),
+                contentRegex = "Final Trade Settlement\\s*:\\s*[0-9,]+",
+                stripTokens = listOf("USD"),
+                minimumInputValue = FixedDecimal.parse("1000"),
+                maximumInputValue = FixedDecimal.parse("20000"),
+            ),
+            1_700_000_000_100,
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = "rates-team",
+                conversationDisplayName = "Rates Team",
+                content = "URGENT Final Trade Settlement: 10,000 USD BUY",
+                receivedAtEpochMillis = 1_700_000_000_200,
+                isDemonstration = false,
+                isManualInput = false,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals("9900.00", result.calculationResult?.value?.toPlainString())
+        assertEquals("client", repository.getApprovalQueue().single().destinationConversationId)
+        driver.close()
+    }
+
+    @Test
+    fun automationRuleRejectsInputOutsideConfiguredBounds() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertConversation(MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null))
+        repository.upsertDestinationConversation(DestinationConversation("client", "Client", "Client", ConversationType.GROUP, true, null))
+        repository.saveAutomationRule(
+            automationRule(minimumInputValue = FixedDecimal.parse("1000"), maximumInputValue = FixedDecimal.parse("20000")),
+            1_700_000_000_100,
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = "rates-team",
+                conversationDisplayName = "Rates Team",
+                content = "FTS: 500 BUY",
+                receivedAtEpochMillis = 1_700_000_000_250,
+                isDemonstration = false,
+                isManualInput = false,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, result.disposition)
+        assertTrue(result.issues.any { it.code == "CALCULATION_INPUT_OUT_OF_BOUNDS" })
+        driver.close()
+    }
+
+    @Test
+    fun conflictingAutomationRulesRequireManualReview() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertConversation(
+            MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null),
+        )
+        repository.upsertDestinationConversation(
+            DestinationConversation("client", "Client", "Client", ConversationType.GROUP, true, null),
+        )
+        repository.saveAutomationRule(automationRule(id = "one"), 1_700_000_000_100)
+        repository.saveAutomationRule(
+            automationRule(id = "two", templateId = "default-sell-template-v1"),
+            1_700_000_000_101,
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = "rates-team",
+                conversationDisplayName = "Rates Team",
+                content = "FTS: 10000 BUY",
+                receivedAtEpochMillis = 1_700_000_000_300,
+                isDemonstration = false,
+                isManualInput = false,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, result.disposition)
+        assertEquals(ApprovalStatus.NEEDS_MANUAL_REVIEW, result.approvalStatus)
+        assertTrue(result.issues.any { it.code == "AUTOMATION_RULE_CONFLICT" })
+        assertNull(result.generatedMessage)
+        driver.close()
+    }
+
+    @Test
+    fun manualFieldCorrectionReprocessesWithoutRetainedNotificationText() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertDestinationConversation(
+            DestinationConversation("client", "Client", "Client", ConversationType.GROUP, true, null),
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = null,
+                conversationDisplayName = "Manual correction",
+                content = "",
+                receivedAtEpochMillis = 1_700_000_000_400,
+                isDemonstration = false,
+                isManualInput = true,
+                manualTransactionOverride = TransactionType.BUY,
+                manualFtsOverride = FixedDecimal.parse("10000"),
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals("9900.00", result.calculationResult?.value?.toPlainString())
+        assertTrue(result.stages.any { it.stage.name == "MANUAL_CORRECTION" && it.succeeded })
+        driver.close()
+    }
+
+    private fun automationRule(
+        id: String = "automation-one",
+        templateId: String = "default-buy-template-v1",
+        ftsLabels: List<String> = listOf("FTS"),
+        includeKeywords: List<String> = emptyList(),
+        contentRegex: String? = null,
+        stripTokens: List<String> = emptyList(),
+        minimumInputValue: FixedDecimal? = null,
+        maximumInputValue: FixedDecimal? = null,
+    ) = AutomationRuleDefinition(
+        id = id,
+        name = id,
+        isActive = true,
+        sourceConversationId = "rates-team",
+        includeKeywords = includeKeywords,
+        excludeKeywords = emptyList(),
+        keywordMatchMode = KeywordMatchMode.ANY,
+        contentRegex = contentRegex,
+        ftsLabels = ftsLabels,
+        gsRateLabels = listOf("G/S Rate"),
+        calculationInputField = CalculationInputField.FTS,
+        transactionIdentificationMethod = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
+        calculationRuleId = "default-buy-rule-v1",
+        templateId = templateId,
+        destinationConversationId = "client",
+        priority = 100,
+        version = 1,
+        stripTokens = stripTokens,
+        minimumInputValue = minimumInputValue,
+        maximumInputValue = maximumInputValue,
+    )
 }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -67,6 +68,8 @@ fun ApprovalQueueScreen(
     onPrepare: () -> Unit,
     onConfirmSent: () -> Unit,
     onStatusFilterChange: (ApprovalStatus?) -> Unit,
+    onEditGeneratedMessage: (String) -> Unit,
+    onSelectDestination: (String?) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var transactionFilter by remember { mutableStateOf<TransactionType?>(null) }
@@ -95,7 +98,7 @@ fun ApprovalQueueScreen(
                     Modifier.width(420.dp).fillMaxHeight(),
                 )
                 HorizontalDivider(Modifier.fillMaxHeight().width(1.dp))
-                ApprovalDetail(selected, state, onApprove, onReject, onPrepare, onConfirmSent, Modifier.weight(1f))
+                ApprovalDetail(selected, state, onApprove, onReject, onPrepare, onConfirmSent, onEditGeneratedMessage, onSelectDestination, Modifier.weight(1f))
             }
         } else if (mobileDetail && selected != null) {
             ApprovalDetail(
@@ -105,6 +108,8 @@ fun ApprovalQueueScreen(
                 onReject,
                 onPrepare,
                 onConfirmSent,
+                onEditGeneratedMessage,
+                onSelectDestination,
                 Modifier.fillMaxSize(),
                 onBack = { mobileDetail = false },
             )
@@ -223,10 +228,13 @@ private fun ApprovalDetail(
     onReject: (String) -> Unit,
     onPrepare: () -> Unit,
     onConfirmSent: () -> Unit,
+    onEditGeneratedMessage: (String) -> Unit,
+    onSelectDestination: (String?) -> Unit,
     modifier: Modifier,
     onBack: (() -> Unit)? = null,
 ) {
     var showRejectDialog by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
     if (item == null) {
         EmptyState(Icons.Outlined.PendingActions, "Select an approval", "Choose a generated message to inspect its complete processing record.", modifier)
         return
@@ -283,6 +291,22 @@ private fun ApprovalDetail(
             LabeledValue("Rounding", "${item.roundingMode} (${item.decimalPrecision} decimals)")
             Spacer(Modifier.height(RateFlowSpacing.small))
             LabeledValue("Destination", item.destinationLabel ?: "Unresolved destination")
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            Text("Select destination", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                FilterChip(
+                    selected = item.destinationConversationId == null,
+                    onClick = { onSelectDestination(null) },
+                    label = { Text("Unresolved") },
+                )
+                state.destinations.filter { it.isActive }.forEach { destination ->
+                    FilterChip(
+                        selected = item.destinationConversationId == destination.id,
+                        onClick = { onSelectDestination(destination.id) },
+                        label = { Text(destination.label) },
+                    )
+                }
+            }
         }
         item {
             SectionHeader("Generated message", "Template: ${item.templateName} v${item.templateVersion}")
@@ -293,6 +317,14 @@ private fun ApprovalDetail(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(item.generatedMessage, Modifier.padding(RateFlowSpacing.medium), style = MaterialTheme.typography.bodyLarge)
+            }
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            OutlinedButton(
+                onClick = { showEditDialog = true },
+                enabled = item.status !in setOf(ApprovalStatus.OPENED_IN_WHATSAPP, ApprovalStatus.USER_CONFIRMED_SENT),
+            ) {
+                Icon(Icons.Outlined.Edit, contentDescription = null)
+                Text("Edit generated message")
             }
         }
         if (item.validationMessages.isNotBlank()) {
@@ -356,6 +388,29 @@ private fun ApprovalDetail(
                 Button(onClick = { onReject(reason); showRejectDialog = false }, enabled = reason.isNotBlank()) { Text("Reject") }
             },
             dismissButton = { TextButton(onClick = { showRejectDialog = false }) { Text("Cancel") } },
+        )
+    }
+    if (showEditDialog) {
+        var editedContent by remember(item.generatedMessageId, item.generatedMessage) { mutableStateOf(item.generatedMessage) }
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Edit generated message") },
+            text = {
+                OutlinedTextField(
+                    value = editedContent,
+                    onValueChange = { editedContent = it },
+                    label = { Text("Generated message") },
+                    minLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onEditGeneratedMessage(editedContent); showEditDialog = false },
+                    enabled = editedContent.isNotBlank() && editedContent != item.generatedMessage,
+                ) { Text("Save and require approval") }
+            },
+            dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Cancel") } },
         )
     }
 }

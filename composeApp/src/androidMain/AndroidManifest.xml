@@ -21,6 +21,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.rateflow.platform.BackupTransferActivity"
+            android:exported="false"
+            android:theme="@style/BackupTransferTheme" />
+
         <service
             android:name=".notification.RateFlowNotificationListenerService"
             android:exported="true"

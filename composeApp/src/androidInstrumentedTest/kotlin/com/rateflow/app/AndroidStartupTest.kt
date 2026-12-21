@@ -4,6 +4,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rateflow.data.repository.AndroidKeystoreSensitiveValueProtector
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.domain.parser.DemonstrationRateParser
@@ -64,5 +65,17 @@ class AndroidStartupTest {
         val installedVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName
 
         assertEquals(installedVersion, AndroidPlatformServices(context).capabilities().applicationVersion)
+    }
+
+    @Test
+    fun sensitiveValuesUseAndroidKeystoreEncryption() {
+        val protector = AndroidKeystoreSensitiveValueProtector()
+        val plaintext = "Private WhatsApp notification content"
+
+        val protected = protector.protect(plaintext)
+
+        assertTrue(protected.startsWith("rfenc:v1:"))
+        assertTrue(!protected.contains(plaintext))
+        assertEquals(plaintext, protector.reveal(protected))
     }
 }
