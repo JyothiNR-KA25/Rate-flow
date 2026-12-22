@@ -284,7 +284,7 @@ private fun CreateTemplateDialog(onDismiss: () -> Unit, onCreate: (String, Trans
                 }
             }
         },
-        confirmButton = { Button(onClick = { onCreate(name, type) }, enabled = name.isNotBlank()) { Text("Create inactive") } },
+        confirmButton = { Button(onClick = { onCreate(name, type) }, enabled = name.isNotBlank()) { Text("Create template") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

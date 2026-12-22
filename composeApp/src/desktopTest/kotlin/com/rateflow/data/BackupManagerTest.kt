@@ -6,7 +6,9 @@ import com.rateflow.data.database.RateFlowDatabase
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
 import com.rateflow.domain.model.ConversationType
 import com.rateflow.domain.model.DestinationConversation
+import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
+import com.rateflow.domain.model.TransactionType
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +48,36 @@ class BackupManagerTest {
         assertEquals(2, targetRepository.getCalculationRules().size)
         assertEquals(2, targetRepository.getTemplates().size)
         assertFails { targetManager.restoreEncryptedBackup(encrypted, "wrong password", 1_700_000_001_100) }
+        sourceDriver.close()
+        targetDriver.close()
+    }
+
+    @Test
+    fun rejectsBackupContainingLegacyFlaggedConfiguration() = runTest {
+        val sourceDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(sourceDriver)
+        val sourceRepository = SqlDelightRateFlowRepository(RateFlowDatabase(sourceDriver))
+        sourceRepository.saveTemplate(
+            MessageTemplate(
+                id = "legacy-template",
+                name = "Legacy template",
+                transactionType = TransactionType.BUY,
+                content = "{{adjusted_rate}}",
+                isActive = true,
+                version = 1,
+                isDemonstration = true,
+            ),
+        )
+        val encrypted = RateFlowBackupManager(sourceRepository)
+            .createEncryptedBackup("correct horse battery staple", 1_000)
+        val targetDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(targetDriver)
+
+        assertFails {
+            RateFlowBackupManager(SqlDelightRateFlowRepository(RateFlowDatabase(targetDriver)))
+                .restoreEncryptedBackup(encrypted, "correct horse battery staple", 2_000)
+        }
+
         sourceDriver.close()
         targetDriver.close()
     }

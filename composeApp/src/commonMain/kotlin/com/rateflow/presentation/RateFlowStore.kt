@@ -107,6 +107,7 @@ class RateFlowStore(
         repository.protectExistingSensitiveData()
         repository.deleteConversationAndRecords("manual-test")
         repository.seedDefaultConfiguration(now)
+        repository.deactivateLegacyConfiguration()
         val retentionDays = repository.getSetting("retention_days")?.toIntOrNull()?.coerceIn(1, 3_650) ?: 90
         val retainRawNotifications = repository.getSetting("retain_raw_notifications") != "false"
         repository.putSetting("retain_raw_notifications", retainRawNotifications.toString(), now)
@@ -480,7 +481,7 @@ class RateFlowStore(
         )
         repository.saveAutomationRule(rule, platformServices.nowEpochMillis())
         refreshData()
-        _state.update { it.copy(noticeMessage = "Inactive automation rule created. Review and enable it when ready.") }
+        _state.update { it.copy(noticeMessage = "Automation rule created. Review and enable it when ready.") }
     }
 
     fun saveAutomationRule(rule: AutomationRuleDefinition) = launchAction {

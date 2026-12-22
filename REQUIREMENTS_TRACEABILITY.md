@@ -28,9 +28,9 @@ Status date: 2026-12-22
 | Android/Windows screens | Implemented | Eight required screens: Dashboard, Sources, Destinations, Templates, Automation Rules, Approval, History, Settings; Settings includes calculation precision and rounding |
 | Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
 | Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
-| Final physical-device 0.3.1 regression | External action pending | Requires authorized Android device and WhatsApp account |
+| Final physical-device 0.3.2 regression | External action pending | Requires authorized Android device and WhatsApp account |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The 0.3.1 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The 0.3.2 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.

@@ -160,7 +160,7 @@ private fun AutomationRuleEditor(
     onBack: (() -> Unit)? = null,
 ) {
     if (rule == null) {
-        EmptyState(Icons.AutoMirrored.Outlined.Rule, "Select an automation rule", "Choose a rule or create a new inactive rule.", modifier)
+        EmptyState(Icons.AutoMirrored.Outlined.Rule, "Select an automation rule", "Choose an existing rule or create a new one.", modifier)
         return
     }
     var draft by remember { mutableStateOf(rule) }

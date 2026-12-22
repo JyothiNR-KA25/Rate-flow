@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +40,7 @@ import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.presentation.components.userFacingStatus
 import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
 import com.rateflow.theme.rateFlowPagePadding
@@ -82,7 +84,7 @@ fun HistoryScreen(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Filter: ${state.historyStatusFilter.replace('_', ' ')}",
+                            "Filter: ${userFacingStatus(state.historyStatusFilter)}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         TextButton(onClick = { onStatusFilterChange(null) }) { Text("Clear") }
@@ -100,7 +102,7 @@ fun HistoryScreen(
                 FilterChip(
                     state.historyStatusFilter == "INCOMPLETE",
                     { onStatusFilterChange("INCOMPLETE") },
-                    label = { Text("Incomplete") },
+                    label = { Text("Missing data") },
                 )
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
@@ -108,13 +110,17 @@ fun HistoryScreen(
                 FilterChip(transactionFilter == null, { transactionFilter = null }, label = { Text("All") })
                 FilterChip(transactionFilter == TransactionType.BUY, { transactionFilter = TransactionType.BUY }, label = { Text("BUY") })
                 FilterChip(transactionFilter == TransactionType.SELL, { transactionFilter = TransactionType.SELL }, label = { Text("SELL") })
-                FilterChip(transactionFilter == TransactionType.UNKNOWN, { transactionFilter = TransactionType.UNKNOWN }, label = { Text("Incomplete") })
+                FilterChip(transactionFilter == TransactionType.UNKNOWN, { transactionFilter = TransactionType.UNKNOWN }, label = { Text("Unknown side") })
             }
         }
         if (filtered.isEmpty()) {
             item { EmptyState(Icons.Outlined.History, "No history yet", "Processed notifications will appear here.") }
         } else {
             items(filtered, key = { it.notificationId }) { item ->
+                val selectedOverride = overrides[item.notificationId]
+                val correctedFts = ftsCorrections[item.notificationId] ?: item.ftsValue.orEmpty()
+                val correctedGsRate = gsRateCorrections[item.notificationId] ?: item.gsRateValue.orEmpty()
+                var confirmReprocess by remember(item.notificationId) { mutableStateOf(false) }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -130,7 +136,7 @@ fun HistoryScreen(
                         )
                         Spacer(Modifier.height(RateFlowSpacing.small))
                         WrappingRow {
-                            StatusBadge(item.status.replace('_', ' '), statusTone(item.status))
+                            StatusBadge(userFacingStatus(item.status), statusTone(item.status))
                         }
                         Spacer(Modifier.height(RateFlowSpacing.medium))
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -153,9 +159,6 @@ fun HistoryScreen(
                             Text(item.issueMessages, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         }
                         if (item.status == "INCOMPLETE" || item.status == "NEEDS_MANUAL_REVIEW") {
-                            val selectedOverride = overrides[item.notificationId]
-                            val correctedFts = ftsCorrections[item.notificationId] ?: item.ftsValue.orEmpty()
-                            val correctedGsRate = gsRateCorrections[item.notificationId] ?: item.gsRateValue.orEmpty()
                             Spacer(Modifier.height(RateFlowSpacing.medium))
                             Text("Manual reprocess", style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(RateFlowSpacing.small))
@@ -195,7 +198,7 @@ fun HistoryScreen(
                             }
                             Spacer(Modifier.height(RateFlowSpacing.small))
                             Button(
-                                onClick = { onReprocess(item.notificationId, selectedOverride, correctedFts, correctedGsRate) },
+                                onClick = { confirmReprocess = true },
                                 enabled = !item.contentRetained.isNullOrBlank() || correctedFts.isNotBlank() || correctedGsRate.isNotBlank(),
                             ) {
                                 Text("Reprocess")
@@ -210,6 +213,30 @@ fun HistoryScreen(
                             }
                         }
                     }
+                }
+                if (confirmReprocess) {
+                    AlertDialog(
+                        onDismissRequest = { confirmReprocess = false },
+                        title = { Text("Reprocess with these values?") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                                LabeledValue("Transaction", selectedOverride?.name ?: "Auto")
+                                LabeledValue("FTS", correctedFts.ifBlank { "Use extracted value" })
+                                LabeledValue("G/S Rate", correctedGsRate.ifBlank { "Use extracted value" })
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    onReprocess(item.notificationId, selectedOverride, correctedFts, correctedGsRate)
+                                    confirmReprocess = false
+                                },
+                            ) { Text("Reprocess") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmReprocess = false }) { Text("Cancel") }
+                        },
+                    )
                 }
             }
         }

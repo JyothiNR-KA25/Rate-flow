@@ -7,7 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rateflow.data.repository.AndroidKeystoreSensitiveValueProtector
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.TransactionType
-import com.rateflow.domain.parser.DemonstrationRateParser
+import com.rateflow.domain.parser.DeterministicRateParser
 import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.platform.AndroidPlatformServices
 import org.junit.Assert.assertEquals
@@ -48,7 +48,7 @@ class AndroidStartupTest {
 
     @Test
     fun flattenedWhatsAppContentParsesOnAndroid() {
-        val result = DemonstrationRateParser().parse(
+        val result = DeterministicRateParser().parse(
             "Rates Desk: FTS: 2650, G/S Rate: 86.50, BUY",
         )
 
@@ -68,7 +68,7 @@ class AndroidStartupTest {
         )
 
         messages.forEach { message ->
-            val result = DemonstrationRateParser().parse(message)
+            val result = DeterministicRateParser().parse(message)
             assertTrue("$message: ${result.issues}", result.issues.isEmpty())
             assertEquals("1000", result.fts?.toPlainString())
             assertEquals("85.50", result.gsRate?.toPlainString())

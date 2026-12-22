@@ -167,7 +167,7 @@ private fun AddDestinationDialog(
         },
         confirmButton = {
             Button(onClick = { onAdd(label, displayName, type) }, enabled = label.isNotBlank() && displayName.isNotBlank()) {
-                Text("Add inactive")
+                Text("Add destination")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

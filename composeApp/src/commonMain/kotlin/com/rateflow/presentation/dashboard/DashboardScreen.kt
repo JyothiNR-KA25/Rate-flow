@@ -42,6 +42,8 @@ import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.presentation.components.userFacingStatus
+import com.rateflow.theme.BurgundyAccent
 import com.rateflow.theme.ErrorRed
 import com.rateflow.theme.InformationBlue
 import com.rateflow.theme.RateFlowBreakpoints
@@ -131,7 +133,7 @@ fun DashboardScreen(
                         }
                         WrappingRow {
                             if (manualReviewCount > 0) StatusBadge("$manualReviewCount MANUAL", StatusTone.ERROR)
-                            if (incompleteCount > 0) StatusBadge("$incompleteCount INCOMPLETE", StatusTone.ERROR)
+                            if (incompleteCount > 0) StatusBadge("$incompleteCount MISSING DATA", StatusTone.ERROR)
                             if (pendingReviewCount > 0) StatusBadge("$pendingReviewCount TO REVIEW", StatusTone.WARNING)
                             if (queueOpenedCount > 0) StatusBadge("$queueOpenedCount OPENED", StatusTone.INFORMATION)
                         }
@@ -174,7 +176,7 @@ fun DashboardScreen(
                         MetricTile("Pending", state.dashboard.pendingApprovals.toString(), Icons.Outlined.PendingActions, WarningAmber, Modifier.weight(1f))
                         MetricTile("Approved", state.dashboard.approved.toString(), Icons.Outlined.CheckCircle, SuccessGreen, Modifier.weight(1f))
                         MetricTile("Rejected", state.dashboard.rejected.toString(), Icons.Outlined.ErrorOutline, ErrorRed, Modifier.weight(1f))
-                        MetricTile("Incomplete", state.dashboard.incomplete.toString(), Icons.Outlined.History, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                        MetricTile("Missing data", state.dashboard.incomplete.toString(), Icons.Outlined.History, BurgundyAccent, Modifier.weight(1f))
                     }
                 } else if (maxWidth >= 950.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
@@ -185,7 +187,7 @@ fun DashboardScreen(
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                             MetricTile("Rejected", state.dashboard.rejected.toString(), Icons.Outlined.ErrorOutline, ErrorRed, Modifier.weight(1f))
-                            MetricTile("Incomplete", state.dashboard.incomplete.toString(), Icons.Outlined.History, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                            MetricTile("Missing data", state.dashboard.incomplete.toString(), Icons.Outlined.History, BurgundyAccent, Modifier.weight(1f))
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -199,7 +201,7 @@ fun DashboardScreen(
                             MetricTile("Approved", state.dashboard.approved.toString(), Icons.Outlined.CheckCircle, SuccessGreen, Modifier.weight(1f))
                             MetricTile("Rejected", state.dashboard.rejected.toString(), Icons.Outlined.ErrorOutline, ErrorRed, Modifier.weight(1f))
                         }
-                        MetricTile("Incomplete", state.dashboard.incomplete.toString(), Icons.Outlined.History, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth())
+                        MetricTile("Missing data", state.dashboard.incomplete.toString(), Icons.Outlined.History, BurgundyAccent, Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -236,7 +238,7 @@ fun DashboardScreen(
                         if (compact) {
                             Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                                 ApprovalSummary(item.sourceConversation, item.transactionType.name, item.calculatedValue, item.createdAtEpochMillis)
-                                StatusBadge(item.status.name.replace('_', ' '), StatusTone.WARNING)
+                                StatusBadge(userFacingStatus(item.status.name), StatusTone.WARNING)
                             }
                         } else {
                             Row(
@@ -247,7 +249,7 @@ fun DashboardScreen(
                                 Column(Modifier.weight(1f)) {
                                     ApprovalSummary(item.sourceConversation, item.transactionType.name, item.calculatedValue, item.createdAtEpochMillis)
                                 }
-                                StatusBadge(item.status.name.replace('_', ' '), StatusTone.WARNING)
+                                StatusBadge(userFacingStatus(item.status.name), StatusTone.WARNING)
                             }
                         }
                     }
@@ -262,7 +264,7 @@ fun DashboardScreen(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val compact = maxWidth < RateFlowBreakpoints.compact
                     Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.xSmall)) {
-                        Text(activity.stage.replace('_', ' '), style = MaterialTheme.typography.labelLarge)
+                        Text(userFacingStatus(activity.stage), style = MaterialTheme.typography.labelLarge)
                         Text(activity.detail.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             formatEpochMillisForDisplay(activity.occurredAtEpochMillis),

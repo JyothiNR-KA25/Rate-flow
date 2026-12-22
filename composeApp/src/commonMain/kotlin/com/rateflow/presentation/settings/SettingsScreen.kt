@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rateflow.domain.model.CalculationInputField
@@ -51,7 +52,13 @@ import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.BurgundyAccent
+import com.rateflow.theme.DeepTeal
+import com.rateflow.theme.ErrorRed
+import com.rateflow.theme.InformationBlue
+import com.rateflow.theme.PremiumGold
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.SuccessGreen
 import com.rateflow.theme.rateFlowPagePadding
 
 private enum class SettingsSection(val label: String) {
@@ -103,7 +110,7 @@ fun SettingsScreen(
         }
         if (selectedSection == SettingsSection.GENERAL) {
         item {
-            SettingsCard(Icons.Outlined.Notifications, "Monitoring") {
+            SettingsCard(Icons.Outlined.Notifications, "Monitoring", InformationBlue) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Process notifications", style = MaterialTheme.typography.titleMedium)
@@ -133,7 +140,7 @@ fun SettingsScreen(
         }
         if (selectedSection == SettingsSection.PROCESSING) {
         item {
-            SettingsCard(Icons.Outlined.Lock, "Authorization") {
+            SettingsCard(Icons.Outlined.Lock, "Authorization", DeepTeal) {
                 Text("Authorized device", style = MaterialTheme.typography.labelLarge)
                 Text(state.authorizedDeviceId ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(RateFlowSpacing.small))
@@ -149,7 +156,7 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Settings, "Extraction") {
+            SettingsCard(Icons.Outlined.Settings, "Extraction", PremiumGold) {
                 Text("Calculation input", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(RateFlowSpacing.small))
                 WrappingRow {
@@ -193,7 +200,7 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Settings, "Calculation formulas") {
+            SettingsCard(Icons.Outlined.Settings, "Calculation formulas", BurgundyAccent) {
                 Text("BUY = FTS × 0.99", style = MaterialTheme.typography.titleMedium)
                 Text("SELL = FTS × 1.01", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(RateFlowSpacing.medium))
@@ -208,7 +215,7 @@ fun SettingsScreen(
         }
         if (selectedSection == SettingsSection.PRIVACY) {
         item {
-            SettingsCard(Icons.Outlined.Lock, "Privacy and retention") {
+            SettingsCard(Icons.Outlined.Lock, "Privacy and retention", SuccessGreen) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Retain notification text", style = MaterialTheme.typography.titleMedium)
@@ -231,7 +238,7 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Save, "Encrypted backup") {
+            SettingsCard(Icons.Outlined.Save, "Encrypted backup", InformationBlue) {
                 Text("Export or restore configuration with a passphrase.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 WrappingRow {
@@ -243,7 +250,7 @@ fun SettingsScreen(
         }
         if (selectedSection == SettingsSection.DATA) {
         item {
-            SettingsCard(Icons.Outlined.DeleteForever, "Delete local data") {
+            SettingsCard(Icons.Outlined.DeleteForever, "Delete local data", ErrorRed) {
                 Text("Remove all RateFlow data from this device.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 Button(onClick = { confirmClear = true }) { Text("Delete local data") }
@@ -345,7 +352,12 @@ private fun CalculationRuleSettings(
 }
 
 @Composable
-private fun SettingsCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    accent: Color,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -353,7 +365,7 @@ private fun SettingsCard(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     ) {
         Column(Modifier.fillMaxWidth().padding(RateFlowSpacing.medium)) {
             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(icon, contentDescription = null, tint = accent)
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(RateFlowSpacing.medium))

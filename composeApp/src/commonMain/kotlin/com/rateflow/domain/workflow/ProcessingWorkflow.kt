@@ -18,7 +18,7 @@ import com.rateflow.domain.model.RawNotification
 import com.rateflow.domain.model.TransactionIdentificationMethod
 import com.rateflow.domain.model.TransactionType
 import com.rateflow.domain.model.ValidationResult
-import com.rateflow.domain.parser.DemonstrationRateParser
+import com.rateflow.domain.parser.DeterministicRateParser
 import com.rateflow.domain.parser.RateParser
 import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.domain.template.TemplateEngine
@@ -191,7 +191,7 @@ class ProcessingWorkflow(
                 false,
                 automationSelection.issues.joinToString(" ") { it.message },
             )
-            val fallbackParser = DemonstrationRateParser(input.ftsLabels, input.gsRateLabels)
+            val fallbackParser = DeterministicRateParser(input.ftsLabels, input.gsRateLabels)
             val fallbackParseResult = applyTransactionIdentification(
                 parseResult = fallbackParser.parse(normalizedContent),
                 method = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
@@ -230,7 +230,7 @@ class ProcessingWorkflow(
         val parsingContent = automationRule?.stripTokens.orEmpty().fold(normalizedContent) { value, token ->
             if (token.isBlank()) value else value.replace(token, "", ignoreCase = true)
         }
-        val parser: RateParser = DemonstrationRateParser(
+        val parser: RateParser = DeterministicRateParser(
             ftsLabels = automationRule?.ftsLabels ?: input.ftsLabels,
             gsRateLabels = automationRule?.gsRateLabels ?: input.gsRateLabels,
         )
@@ -310,7 +310,7 @@ class ProcessingWorkflow(
                 listOf(
                     ProcessingIssue(
                         "PRODUCTION_RULES_DISABLED",
-                        "Only demonstration rules/templates are active for this transaction type.",
+                        "The selected calculation rule or template is unavailable for processing.",
                     ),
                 ),
             )

@@ -58,6 +58,7 @@ import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
 import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.presentation.components.userFacingStatus
 import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
 import com.rateflow.theme.rateFlowPagePadding
@@ -172,7 +173,7 @@ private fun ApprovalList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Filter: ${statusFilter.name.replace('_', ' ')}",
+                            "Filter: ${userFacingStatus(statusFilter.name)}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         TextButton(onClick = { onStatusFilter(null) }) { Text("Clear") }
@@ -214,7 +215,7 @@ private fun ApprovalList(
                         Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(RateFlowSpacing.xSmall))
                         WrappingRow {
-                            StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
+                            StatusBadge(userFacingStatus(item.status.name), statusTone(item.status))
                         }
                         Spacer(Modifier.height(RateFlowSpacing.small))
                         Text("${item.transactionType.name}  •  ${item.calculatedValue}", color = MaterialTheme.colorScheme.primary)
@@ -267,7 +268,7 @@ private fun ApprovalDetail(
                 }
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
+            StatusBadge(userFacingStatus(item.status.name), statusTone(item.status))
         }
         item {
             SectionHeader("Extracted data")

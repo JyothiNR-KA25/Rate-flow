@@ -44,6 +44,9 @@ class RateFlowBackupManager(
         validatePassphrase(passphrase)
         val backup = json.decodeFromString(RateFlowBackup.serializer(), decrypt(payload, passphrase))
         require(backup.schemaVersion == BACKUP_SCHEMA_VERSION) { "Unsupported backup schema version ${backup.schemaVersion}." }
+        require(backup.calculationRules.none { it.isDemonstration } && backup.templates.none { it.isDemonstration }) {
+            "Backup contains unsupported legacy configuration."
+        }
         backup.settings.filterKeys { it !in DEVICE_BOUND_SETTINGS }.forEach { (key, value) ->
             repository.putSetting(key, value, restoredAtEpochMillis)
         }

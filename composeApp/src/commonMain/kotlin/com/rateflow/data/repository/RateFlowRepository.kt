@@ -183,6 +183,7 @@ interface RateFlowRepository {
     suspend fun protectExistingSensitiveData()
     suspend fun deleteNotificationsBefore(cutoffEpochMillis: Long)
     suspend fun deleteConversationAndRecords(id: String)
+    suspend fun deactivateLegacyConfiguration()
     suspend fun clearLocalData()
 }
 
@@ -995,6 +996,13 @@ class SqlDelightRateFlowRepository(
         queries.transaction {
             queries.deleteNotificationsForConversation(id)
             queries.deleteMonitoredConversationById(id)
+        }
+    }
+
+    override suspend fun deactivateLegacyConfiguration() = withContext(Dispatchers.Default) {
+        queries.transaction {
+            queries.deactivateLegacyCalculationRules()
+            queries.deactivateLegacyTemplates()
         }
     }
 

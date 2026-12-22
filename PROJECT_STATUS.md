@@ -51,6 +51,8 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Visually verified onboarding, every primary screen, all editors, representative dialogs, and populated approval actions at 360 × 760 dp.
 - Removed out-of-scope Test, manual source placeholder, theme, restore-default, locked production, template duplication, and test-only controls.
 - Added upgrade cleanup for legacy manual-test conversations and their processing records.
+- Added premium semantic colors, neutral Material surfaces, friendly statuses, and correction confirmation.
+- Added legacy flagged-configuration deactivation and backup rejection safeguards.
 
 ## Concise implementation plan
 
@@ -68,24 +70,24 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 50 passed, 0 failed
+- Automated desktop/common tests: 52 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
 - Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap
-- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.1 approval/handoff regression pending
+- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.2 approval/handoff regression pending
 
 ## Current blockers
 
-- Final 0.3.1 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Final 0.3.2 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.1-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.1.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.1.exe`
+- Android debug APK: `dist/RateFlow-0.3.2-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.2.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.2.exe`
 
 ## Decisions
 

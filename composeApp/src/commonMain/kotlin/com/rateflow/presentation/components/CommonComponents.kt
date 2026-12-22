@@ -208,6 +208,16 @@ fun LabeledValue(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
+fun userFacingStatus(status: String): String = when (status.uppercase()) {
+    "PENDING_APPROVAL" -> "Awaiting review"
+    "NEEDS_MANUAL_REVIEW" -> "Manual review"
+    "OPENED_IN_WHATSAPP", "PREPARED_IN_WHATSAPP" -> "Opened in WhatsApp"
+    "USER_CONFIRMED_SENT", "SUBMITTED_BY_USER" -> "Confirmed sent"
+    "PROCESSING_FAILED", "FAILED" -> "Failed"
+    "INCOMPLETE" -> "Missing data"
+    else -> status.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WrappingRow(

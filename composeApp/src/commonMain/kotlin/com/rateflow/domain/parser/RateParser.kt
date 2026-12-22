@@ -29,7 +29,7 @@ class ExplicitKeywordTransactionIdentifier : TransactionIdentifier {
     }
 }
 
-class DemonstrationRateParser(
+class DeterministicRateParser(
     private val ftsLabels: List<String> = listOf("FTS"),
     private val gsRateLabels: List<String> = listOf("G/S Rate"),
     private val transactionIdentifier: TransactionIdentifier = ExplicitKeywordTransactionIdentifier(),
@@ -96,7 +96,7 @@ class DemonstrationRateParser(
                 put("transaction_type", transactionType.name)
             },
             issues = issues,
-            parserRuleVersion = "demo-parser-v4",
+            parserRuleVersion = "deterministic-parser-v4",
         )
     }
 

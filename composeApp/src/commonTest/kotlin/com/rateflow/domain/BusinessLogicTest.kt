@@ -6,7 +6,7 @@ import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.domain.model.FixedDecimal
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.TransactionType
-import com.rateflow.domain.parser.DemonstrationRateParser
+import com.rateflow.domain.parser.DeterministicRateParser
 import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.domain.validator.DeterministicValidator
 import kotlin.test.Test
@@ -16,7 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BusinessLogicTest {
-    private val parser = DemonstrationRateParser()
+    private val parser = DeterministicRateParser()
 
     @Test
     fun parsesSyntheticBuyMessage() {

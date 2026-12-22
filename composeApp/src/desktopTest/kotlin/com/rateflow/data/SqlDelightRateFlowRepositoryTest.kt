@@ -7,8 +7,10 @@ import com.rateflow.data.repository.SensitiveValueProtector
 import com.rateflow.data.repository.SqlDelightRateFlowRepository
 import com.rateflow.domain.model.AutomationRuleDefinition
 import com.rateflow.domain.model.CalculationInputField
+import com.rateflow.domain.model.CalculationRuleDefinition
 import com.rateflow.domain.model.ConversationType
 import com.rateflow.domain.model.DestinationConversation
+import com.rateflow.domain.model.FixedDecimal
 import com.rateflow.domain.model.KeywordMatchMode
 import com.rateflow.domain.model.MessageTemplate
 import com.rateflow.domain.model.MonitoredConversation
@@ -143,6 +145,44 @@ class SqlDelightRateFlowRepositoryTest {
         assertTrue(repository.getConversations().isEmpty())
         assertFalse(repository.isDuplicate("manual-fingerprint"))
         assertTrue(repository.getHistory().isEmpty())
+        driver.close()
+    }
+
+    @Test
+    fun deactivatesLegacyFlaggedRulesAndTemplates() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.saveCalculationRule(
+            CalculationRuleDefinition(
+                id = "legacy-rule",
+                name = "Legacy rule",
+                transactionType = TransactionType.BUY,
+                adjustment = FixedDecimal.parse("0.99"),
+                decimalPrecision = 2,
+                roundingMode = "HALF_UP",
+                version = 1,
+                isActive = true,
+                isDemonstration = true,
+            ),
+            1_000,
+        )
+        repository.saveTemplate(
+            MessageTemplate(
+                id = "legacy-template",
+                name = "Legacy template",
+                transactionType = TransactionType.BUY,
+                content = "{{adjusted_rate}}",
+                isActive = true,
+                version = 1,
+                isDemonstration = true,
+            ),
+        )
+
+        repository.deactivateLegacyConfiguration()
+
+        assertFalse(repository.getCalculationRules().single().isActive)
+        assertFalse(repository.getTemplates().single().isActive)
         driver.close()
     }
 

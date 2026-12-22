@@ -573,6 +573,12 @@ DELETE FROM incoming_notification WHERE conversation_id = ?;
 deleteMonitoredConversationById:
 DELETE FROM monitored_conversation WHERE id = ?;
 
+deactivateLegacyCalculationRules:
+UPDATE calculation_rule SET is_active = 0 WHERE is_demonstration = 1;
+
+deactivateLegacyTemplates:
+UPDATE message_template SET is_active = 0 WHERE is_demonstration = 1;
+
 deleteMessageTemplates:
 DELETE FROM message_template;
 
