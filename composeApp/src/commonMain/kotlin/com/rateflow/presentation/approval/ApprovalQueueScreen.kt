@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PendingActions
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -269,19 +268,6 @@ private fun ApprovalDetail(
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
             StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
-        }
-        if (item.isDemonstration) {
-            item {
-                Surface(color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), shape = MaterialTheme.shapes.medium) {
-                    Row(Modifier.padding(RateFlowSpacing.medium), horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                        Text(
-                            "Restricted configuration. Review its rule and template before sending.",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
         }
         item {
             SectionHeader("Extracted data")

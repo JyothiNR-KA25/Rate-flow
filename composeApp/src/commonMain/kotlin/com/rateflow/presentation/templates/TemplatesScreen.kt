@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -71,7 +70,6 @@ private val templateVariables = listOf(
 fun TemplatesScreen(
     state: RateFlowUiState,
     onSave: (MessageTemplate) -> Unit,
-    onDuplicate: (MessageTemplate) -> Unit,
     onCreate: (String, TransactionType) -> Unit,
 ) {
     var selectedId by remember { mutableStateOf(state.templates.firstOrNull()?.id) }
@@ -106,13 +104,12 @@ fun TemplatesScreen(
                         }
                     }
                 }
-                TemplateEditor(selected, onSave, onDuplicate, Modifier.weight(1f))
+                TemplateEditor(selected, onSave, Modifier.weight(1f))
             }
         } else if (mobileEditor && selected != null) {
             TemplateEditor(
                 selected,
                 onSave,
-                onDuplicate,
                 Modifier.fillMaxSize(),
                 onBack = { mobileEditor = false },
             )
@@ -176,7 +173,6 @@ private fun TemplateListItem(template: MessageTemplate, selected: Boolean, onCli
 private fun TemplateEditor(
     template: MessageTemplate?,
     onSave: (MessageTemplate) -> Unit,
-    onDuplicate: (MessageTemplate) -> Unit,
     modifier: Modifier,
     includePadding: Boolean = true,
     onBack: (() -> Unit)? = null,
@@ -188,14 +184,12 @@ private fun TemplateEditor(
     var name by remember { mutableStateOf(template.name) }
     var content by remember { mutableStateOf(template.content) }
     var active by remember { mutableStateOf(template.isActive) }
-    var demonstrationOnly by remember { mutableStateOf(template.isDemonstration) }
     LaunchedEffect(template.id, template.version) {
         name = template.name
         content = template.content
         active = template.isActive
-        demonstrationOnly = template.isDemonstration
     }
-    val draft = template.copy(name = name, content = content, isActive = active, isDemonstration = demonstrationOnly)
+    val draft = template.copy(name = name, content = content, isActive = active)
     val validation = DeterministicTemplateEngine().validate(draft)
     val preview = DeterministicTemplateEngine().render(
         draft.copy(isActive = true),
@@ -230,10 +224,6 @@ private fun TemplateEditor(
                 Text("Active", style = MaterialTheme.typography.titleMedium)
                 Switch(active, { active = it })
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Test-only", style = MaterialTheme.typography.titleMedium)
-                Switch(demonstrationOnly, { demonstrationOnly = it })
-            }
         OutlinedTextField(name, { name = it }, label = { Text("Template name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Text("Available variables", style = MaterialTheme.typography.labelLarge)
         WrappingRow {
@@ -267,10 +257,6 @@ private fun TemplateEditor(
                 onClick = { onSave(draft.copy(version = template.version + 1)) },
                 enabled = name.isNotBlank() && validation.issues.isEmpty(),
             ) { Text("Save version") }
-            OutlinedButton(onClick = { onDuplicate(template) }) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                Text("Duplicate")
-            }
         }
         Text(
             "Original incoming text cannot be inserted into templates.",

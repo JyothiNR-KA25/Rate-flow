@@ -26,7 +26,6 @@ import com.rateflow.domain.workflow.IdGenerator
 import com.rateflow.domain.workflow.ProcessingWorkflow
 import com.rateflow.domain.workflow.SendingEligibilityPolicy
 import com.rateflow.domain.workflow.WorkflowInput
-import com.rateflow.domain.workflow.WorkflowResult
 import com.rateflow.platform.PlatformCapabilities
 import com.rateflow.platform.PlatformServices
 import kotlinx.coroutines.CoroutineScope
@@ -41,18 +40,10 @@ enum class AppDestination(val label: String) {
     CONVERSATIONS("Conversations"),
     DESTINATIONS("Destinations"),
     APPROVALS("Approval queue"),
-    RULES("Calculation rules"),
     AUTOMATION_RULES("Automation rules"),
     TEMPLATES("Message templates"),
     HISTORY("Message history"),
-    TEST_CONSOLE("Test console"),
     SETTINGS("Settings"),
-}
-
-enum class ThemePreference {
-    SYSTEM,
-    LIGHT,
-    DARK,
 }
 
 data class RateFlowUiState(
@@ -71,7 +62,6 @@ data class RateFlowUiState(
         detail = "Platform capabilities are loading.",
     ),
     val monitoringEnabled: Boolean = true,
-    val productionProcessingEnabled: Boolean = true,
     val authorizedDeviceId: String? = null,
     val authorizedWhatsAppPackage: String? = null,
     val authorizationError: String? = null,
@@ -81,7 +71,6 @@ data class RateFlowUiState(
     val useGroupingSeparators: Boolean = true,
     val retentionDays: Int = 90,
     val retainRawNotifications: Boolean = true,
-    val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val dashboard: DashboardSummary = DashboardSummary(0, 0, 0, 0, 0),
     val conversations: List<MonitoredConversation> = emptyList(),
     val destinations: List<DestinationConversation> = emptyList(),
@@ -94,9 +83,6 @@ data class RateFlowUiState(
     val history: List<HistoryItem> = emptyList(),
     val historyStatusFilter: String? = null,
     val recentActivity: List<ProcessingActivityItem> = emptyList(),
-    val testInput: String = "FTS: 2650\nG/S Rate: 85.50\nBUY",
-    val testTransactionOverride: TransactionType? = null,
-    val lastTestResult: WorkflowResult? = null,
     val noticeMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -119,27 +105,11 @@ class RateFlowStore(
     fun initialize() = launchAction {
         val now = platformServices.nowEpochMillis()
         repository.protectExistingSensitiveData()
+        repository.deleteConversationAndRecords("manual-test")
         repository.seedDefaultConfiguration(now)
-        if (repository.getConversations().none { it.id == "manual-test" }) {
-            repository.upsertConversation(
-                MonitoredConversation(
-                    id = "manual-test",
-                    displayName = "Manual test console",
-                    type = ConversationType.UNKNOWN,
-                    isEnabled = true,
-                    defaultTransactionType = null,
-                    lastObservedAtEpochMillis = null,
-                ),
-            )
-        }
-        val theme = repository.getSetting("theme")
-            ?.let { stored -> ThemePreference.entries.firstOrNull { it.name == stored } }
-            ?: ThemePreference.SYSTEM
         val retentionDays = repository.getSetting("retention_days")?.toIntOrNull()?.coerceIn(1, 3_650) ?: 90
         val retainRawNotifications = repository.getSetting("retain_raw_notifications") != "false"
         repository.putSetting("retain_raw_notifications", retainRawNotifications.toString(), now)
-        repository.putSetting("production_processing_enabled", "true", now)
-        val productionProcessingEnabled = true
         val calculationInputField = repository.getSetting("calculation_input_field")
             ?.let { stored -> CalculationInputField.entries.firstOrNull { it.name == stored } }
             ?: CalculationInputField.FTS
@@ -158,7 +128,6 @@ class RateFlowStore(
             it.copy(
                 showOnboarding = repository.getSetting("onboarding_complete") != "true",
                 monitoringEnabled = repository.getSetting("monitoring_enabled") != "false",
-                productionProcessingEnabled = productionProcessingEnabled,
                 authorizedDeviceId = authorizedDeviceId?.maskedDeviceBinding(),
                 authorizedWhatsAppPackage = authorizedWhatsAppPackage,
                 authorizationError = authorizationError,
@@ -168,7 +137,6 @@ class RateFlowStore(
                 useGroupingSeparators = useGroupingSeparators,
                 retentionDays = retentionDays,
                 retainRawNotifications = retainRawNotifications,
-                themePreference = theme,
                 platformCapabilities = platformServices.capabilities(),
             )
         }
@@ -297,45 +265,6 @@ class RateFlowStore(
         }
     }
 
-    fun updateTestInput(value: String) {
-        _state.update { it.copy(testInput = value) }
-    }
-
-    fun useTestPreset(value: String) {
-        _state.update { it.copy(testInput = value, lastTestResult = null) }
-    }
-
-    fun setTestTransactionOverride(transactionType: TransactionType?) {
-        _state.update { it.copy(testTransactionOverride = transactionType) }
-    }
-
-    fun runTestPipeline() = launchAction {
-        val current = _state.value
-        val result = workflow.process(
-            WorkflowInput(
-                packageName = "rateflow.manual",
-                conversationId = "manual-test",
-                conversationDisplayName = "Manual test console",
-                content = current.testInput,
-                receivedAtEpochMillis = platformServices.nowEpochMillis(),
-                isDemonstration = false,
-                isManualInput = true,
-                manualTransactionOverride = current.testTransactionOverride,
-                calculationInputField = current.calculationInputField,
-                ftsLabels = current.ftsLabels.toLabelList(default = listOf("FTS")),
-                gsRateLabels = current.gsRateLabels.toLabelList(default = listOf("G/S Rate")),
-            ),
-        )
-        _state.update {
-            it.copy(
-                lastTestResult = result,
-                selectedApprovalId = result.generatedMessageId,
-                noticeMessage = if (result.generatedMessage != null) "Result added to approval queue." else null,
-            )
-        }
-        refreshData()
-    }
-
     fun selectApproval(generatedMessageId: String) {
         _state.update { it.copy(selectedApprovalId = generatedMessageId) }
     }
@@ -439,30 +368,6 @@ class RateFlowStore(
         refreshData()
     }
 
-    fun addConversation(
-        displayName: String,
-        type: ConversationType,
-        defaultTransactionType: TransactionType?,
-    ) = launchAction {
-        val normalizedName = displayName.trim()
-        if (normalizedName.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Conversation name is required.") }
-            return@launchAction
-        }
-        repository.upsertConversation(
-            MonitoredConversation(
-                id = idGenerator.create("conversation"),
-                displayName = normalizedName,
-                type = type,
-                isEnabled = false,
-                defaultTransactionType = defaultTransactionType,
-                lastObservedAtEpochMillis = null,
-            ),
-        )
-        refreshData()
-        _state.update { it.copy(noticeMessage = "Conversation configuration added. Enable it when its identity is verified.") }
-    }
-
     fun toggleDestination(id: String, enabled: Boolean) = launchAction {
         repository.setDestinationConversationEnabled(id, enabled)
         refreshData()
@@ -518,23 +423,11 @@ class RateFlowStore(
         )
     }
 
-    fun duplicateTemplate(template: MessageTemplate) {
-        saveTemplate(
-            template.copy(
-                id = idGenerator.create("template"),
-                name = "${template.name} copy",
-                version = 1,
-                isActive = false,
-            ),
-        )
-    }
-
     fun saveRule(
         rule: CalculationRuleDefinition,
         adjustmentText: String,
         precision: Int,
         roundingMode: String,
-        isDemonstration: Boolean,
     ) = launchAction {
         val adjustment = runCatching { FixedDecimal.parse(adjustmentText) }.getOrElse {
             _state.update { state -> state.copy(errorMessage = "Enter a valid decimal factor.") }
@@ -546,7 +439,6 @@ class RateFlowStore(
                 decimalPrecision = precision.coerceIn(0, 6),
                 roundingMode = roundingMode,
                 version = rule.version + 1,
-                isDemonstration = isDemonstration,
             ),
             platformServices.nowEpochMillis(),
         )
@@ -617,21 +509,6 @@ class RateFlowStore(
         _state.update { it.copy(monitoringEnabled = enabled) }
     }
 
-    fun setProductionProcessingEnabled(enabled: Boolean) = launchAction {
-        repository.putSetting("production_processing_enabled", "true", platformServices.nowEpochMillis())
-        _state.update {
-            it.copy(
-                productionProcessingEnabled = true,
-                noticeMessage = "Production processing remains enabled for client-safe operation.",
-            )
-        }
-    }
-
-    fun setThemePreference(preference: ThemePreference) = launchAction {
-        repository.putSetting("theme", preference.name, platformServices.nowEpochMillis())
-        _state.update { it.copy(themePreference = preference) }
-    }
-
     fun setCalculationInputField(field: CalculationInputField) = launchAction {
         repository.putSetting("calculation_input_field", field.name, platformServices.nowEpochMillis())
         _state.update { it.copy(calculationInputField = field) }
@@ -685,16 +562,9 @@ class RateFlowStore(
             RateFlowUiState(
                 showOnboarding = false,
                 platformCapabilities = platformServices.capabilities(),
-                productionProcessingEnabled = true,
                 noticeMessage = "Local RateFlow data was deleted.",
             )
         }
-    }
-
-    fun restoreDefaultConfiguration() = launchAction {
-        repository.seedDefaultConfiguration(platformServices.nowEpochMillis())
-        refreshData()
-        _state.update { it.copy(noticeMessage = "Default production rules and templates restored.") }
     }
 
     fun exportEncryptedBackup(passphrase: String) = launchAction {

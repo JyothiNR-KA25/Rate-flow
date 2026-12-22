@@ -13,20 +13,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +35,6 @@ import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
-import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
@@ -55,11 +48,9 @@ fun ConversationsScreen(
     state: RateFlowUiState,
     onToggle: (String, Boolean) -> Unit,
     onSetDefaultSide: (String, TransactionType?) -> Unit,
-    onAdd: (String, ConversationType, TransactionType?) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<ConversationType?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
     val filtered = state.conversations.filter { conversation ->
         (search.isBlank() || conversation.displayName.contains(search, ignoreCase = true)) &&
             (filter == null || conversation.type == filter)
@@ -74,13 +65,7 @@ fun ConversationsScreen(
         item {
             PageHeader(
                 title = "Sources",
-                subtitle = "Choose which WhatsApp chats RateFlow may process.",
-                trailing = {
-                    Button(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Text("Add")
-                    }
-                },
+                subtitle = "Verify and enable chats discovered from WhatsApp notifications.",
             )
         }
         item {
@@ -105,7 +90,7 @@ fun ConversationsScreen(
                     Icons.AutoMirrored.Outlined.Chat,
                     "No conversations found",
                     if (state.conversations.isEmpty()) {
-                        "Android can discover names from available notification metadata, or you can add a disabled configuration for later verification."
+                        "Wait for a notification from the required chat. It will appear here disabled for verification."
                     } else {
                         "No sources match this filter."
                     },
@@ -176,45 +161,4 @@ fun ConversationsScreen(
         }
         }
     }
-
-    if (showAddDialog) {
-        AddConversationDialog(
-            onDismiss = { showAddDialog = false },
-            onAdd = { name, type, defaultSide ->
-                onAdd(name, type, defaultSide)
-                showAddDialog = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun AddConversationDialog(
-    onDismiss: () -> Unit,
-    onAdd: (String, ConversationType, TransactionType?) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(ConversationType.GROUP) }
-    var defaultSide by remember { mutableStateOf<TransactionType?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Configure conversation") },
-        text = {
-            ScrollableDialogContent {
-                Text("Add the WhatsApp name, then enable it after verification.")
-                OutlinedTextField(name, { name = it }, label = { Text("WhatsApp name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                WrappingRow {
-                    FilterChip(selected = type == ConversationType.GROUP, onClick = { type = ConversationType.GROUP }, label = { Text("Group") })
-                    FilterChip(selected = type == ConversationType.INDIVIDUAL, onClick = { type = ConversationType.INDIVIDUAL }, label = { Text("Individual") })
-                }
-                WrappingRow {
-                    FilterChip(selected = defaultSide == null, onClick = { defaultSide = null }, label = { Text("Side auto") })
-                    FilterChip(selected = defaultSide == TransactionType.BUY, onClick = { defaultSide = TransactionType.BUY }, label = { Text("Default BUY") })
-                    FilterChip(selected = defaultSide == TransactionType.SELL, onClick = { defaultSide = TransactionType.SELL }, label = { Text("Default SELL") })
-                }
-            }
-        },
-        confirmButton = { Button(onClick = { onAdd(name, type, defaultSide) }, enabled = name.isNotBlank()) { Text("Add disabled") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }

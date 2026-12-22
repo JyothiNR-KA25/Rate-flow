@@ -119,6 +119,34 @@ class SqlDelightRateFlowRepositoryTest {
     }
 
     @Test
+    fun deletesLegacyConversationAndItsProcessingRecords() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.upsertConversation(
+            MonitoredConversation("manual-test", "Manual test console", ConversationType.UNKNOWN, true, null, null),
+        )
+        repository.insertIncomingNotification(
+            IncomingNotificationRecord(
+                id = "manual-notification",
+                fingerprint = "manual-fingerprint",
+                conversationId = "manual-test",
+                packageName = "rateflow.manual",
+                receivedAtEpochMillis = 1_000,
+                contentRetained = "FTS: 1000 BUY",
+                isDemonstration = true,
+            ),
+        )
+
+        repository.deleteConversationAndRecords("manual-test")
+
+        assertTrue(repository.getConversations().isEmpty())
+        assertFalse(repository.isDuplicate("manual-fingerprint"))
+        assertTrue(repository.getHistory().isEmpty())
+        driver.close()
+    }
+
+    @Test
     fun persistsCompleteAutomationRuleConfiguration() = runTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         RateFlowDatabase.Schema.create(driver)

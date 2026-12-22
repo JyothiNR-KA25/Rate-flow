@@ -1,6 +1,6 @@
 # RateFlow Project Status
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Current phase
 
@@ -37,7 +37,7 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Reproduced the physical-device startup blink on the local Android emulator.
 - Fixed Android ICU rejection of the template-variable regular expression.
 - Added and passed Android startup/ICU instrumentation regression tests.
-- Passed an emulator UI smoke test through onboarding, dashboard, Test console, and approval-queue generation.
+- Passed emulator UI smoke tests through onboarding, dashboard, source enrollment, configuration, history, and approval workflows.
 - Added strict numeric-token extraction for WhatsApp notifications that flatten lines or add punctuation between fields.
 - Added explicit single-device and single-WhatsApp-profile binding enforcement for notification processing.
 - Implemented persisted automation rules with source, keyword, restricted-regex, priority, conflict, extraction, calculation, template, and destination bindings.
@@ -49,6 +49,8 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Added shared responsive breakpoints, compact spacing, wrapping controls, scroll-safe dialogs, and mobile list/detail workflows.
 - Simplified operational copy and categorized Settings into General, Processing, Privacy, and Data views.
 - Visually verified onboarding, every primary screen, all editors, representative dialogs, and populated approval actions at 360 × 760 dp.
+- Removed out-of-scope Test, manual source placeholder, theme, restore-default, locked production, template duplication, and test-only controls.
+- Added upgrade cleanup for legacy manual-test conversations and their processing records.
 
 ## Concise implementation plan
 
@@ -66,30 +68,30 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 49 passed, 0 failed
+- Automated desktop/common tests: 50 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
 - Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap
-- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.0 approval/handoff regression pending
+- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.1 approval/handoff regression pending
 
 ## Current blockers
 
-- Final 0.3.0 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Final 0.3.1 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.0-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.0.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.0.exe`
+- Android debug APK: `dist/RateFlow-0.3.1-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.1.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.1.exe`
 
 ## Decisions
 
 - Keep the existing Java 21 installation unless an actual compatibility failure requires a side-by-side JDK 17.
 - Keep Android and Windows data local and independent; no synchronization or backend will be introduced.
-- Keep production processing enforced in-app and require one active destination conversation before processing/handoff.
+- Require one active destination conversation before processing/handoff.
 - Prefer fixed-point decimal arithmetic over floating point.
 - Discover Android conversations from available notification metadata but keep new identities disabled by default.
 - Use only a user-driven official WhatsApp `ACTION_SEND` handoff with no recipient automation.

@@ -40,7 +40,7 @@ flowchart LR
 
 - Coordinates source verification, allowlisting, normalization, duplicate checks, automation-rule selection, parsing, validation, calculation, generation, persistence, and queue creation
 - Stops on unsupported, ambiguous, duplicate, incomplete, or unconfigured input
-- Supports explicit production-mode enablement while blocking demonstration configurations from production handoff
+- Enforces configured validation, approval, and handoff safety before WhatsApp preparation
 - Supports priority/conflict-aware source, keyword, restricted-regex, extraction, calculation, template, and destination routing
 
 ### Domain
@@ -72,7 +72,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A[Notification or manual demonstration input] --> B{Supported source?}
+    A[Eligible WhatsApp notification] --> B{Supported source?}
     B -- No --> X[Ignored with reason]
     B -- Yes --> C{Explicitly monitored conversation?}
     C -- No --> X
@@ -96,8 +96,6 @@ flowchart TD
     Q -- Yes --> S[Prepare generated text in WhatsApp]
     S --> T[User verifies recipient and presses Send]
 ```
-
-Manual test input bypasses notification-source and allowlist checks but is permanently marked demonstration-only.
 
 ## Approval state machine
 

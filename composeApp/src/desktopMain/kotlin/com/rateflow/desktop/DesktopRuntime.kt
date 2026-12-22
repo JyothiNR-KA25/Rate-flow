@@ -86,13 +86,13 @@ internal class DesktopPlatformServices : PlatformServices {
 
     override fun capabilities(): PlatformCapabilities = PlatformCapabilities(
         platformName = "Windows desktop",
-        applicationVersion = "0.3.0",
+        applicationVersion = "0.3.1",
         supportsNotificationAccess = false,
         notificationAccessGranted = false,
         notificationListenerConnected = false,
         supportsWhatsAppPreparation = false,
         whatsAppInstalled = false,
-        detail = "Desktop manages local rules, templates, tests, and approvals. Android notification monitoring and WhatsApp handoff are unavailable here.",
+        detail = "Desktop manages local rules, templates, history, and approvals. Android notification monitoring and WhatsApp handoff are unavailable here.",
     )
 
     override fun openNotificationAccessSettings(): PlatformActionResult = PlatformActionResult(

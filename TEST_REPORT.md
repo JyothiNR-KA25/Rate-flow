@@ -1,6 +1,6 @@
 # RateFlow Test Report
 
-Test date: 2026-12-21
+Test date: 2026-12-22
 
 ## Automated tests executed
 
@@ -12,7 +12,7 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **49 passed, 0 failed, 0 skipped**.
+Result: **50 passed, 0 failed, 0 skipped**.
 
 - Business logic and formatting: 16
 - Approval and sending safety: 4
@@ -20,7 +20,7 @@ Result: **49 passed, 0 failed, 0 skipped**.
 - Authorization binding: 3
 - Notification normalization/filtering/fingerprint policy: 3
 - End-to-end processing workflow: 11
-- SQLDelight persistence, encryption boundary, retention, and migration: 6
+- SQLDelight persistence, encryption boundary, retention, cleanup, and migration: 7
 - Encrypted backup/restore: 1
 - Windows platform capabilities: 1
 
@@ -64,7 +64,7 @@ An ADB/UIAutomator smoke flow also passed:
 - Cold application launch
 - Onboarding rendering
 - Continue to dashboard
-- Test console navigation
+- Source discovery and enablement navigation
 - BUY processing through client flow
 - `QUEUED FOR APPROVAL` result
 - Process remained alive with no fatal Android runtime log
@@ -114,7 +114,7 @@ An ADB/UIAutomator smoke flow also passed:
 - DPI-aware visual review: passed at Windows 125% scaling with no clipping or overlap
 - Windows MSI packaging: passed
 - Windows EXE packaging: passed
-- Android mobile UI: 25 representative states at 360 × 760 dp passed, covering onboarding, Dashboard, every primary screen, editor list/detail states, categorized Settings, dialogs, populated approvals, and all approval actions
+- Android mobile UI: the 25-state 360 × 760 dp responsive review remained green; 0.3.1 Home and Sources were recaptured to verify the Test tab and manual Add action are absent
 
 ## Android startup defect resolved
 
@@ -136,30 +136,32 @@ Version `0.2.1` (version code 6) accepts flexibly formatted label/value pairs ac
 
 Version `0.3.0` (version code 7) introduces shared responsive breakpoints, wrapping controls, mobile list/detail editors, categorized Settings, scroll-safe dialogs, concise copy, and safe system-bar insets. Twenty-five representative mobile states were visually inspected at 360 × 760 dp, including populated approval actions.
 
+Version `0.3.1` (version code 8) removes user-visible features outside the controlling requirements and deletes legacy manual-test records during upgrade.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.3.0-debug.apk`
-- Size: 18,562,550 bytes
-- Version: `0.3.0` (code 7)
-- SHA-256: `6CBB206B494FD89FCA923073D1D1473235921213333F19E87357A8DF306865AB`
+- Path: `dist\RateFlow-0.3.1-debug.apk`
+- Size: 18,480,626 bytes
+- Version: `0.3.1` (code 8)
+- SHA-256: `4D46F60ECBE407F988C4DBCE23E6E9A6D4AE50D9E3109A69D93E0C945B91CA50`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.0.msi`
-- Size: 112,109,400 bytes
-- SHA-256: `4472E34C306C848923A5F891DC42C74CF46FA7CA05DF3FB4D8FE03347C75D8F0`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.1.msi`
+- Size: 111,904,601 bytes
+- SHA-256: `4A8D5AB2479D68CB7696F0C2D53449AFC4C63CF64E1CB227EDCBADCD6B9B017D`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.0.exe`
-- Size: 112,793,088 bytes
-- SHA-256: `311E841B7A2CE39B3123A0DA792B186343EACDD92B823CEE5EE5784ACE4CB287`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.1.exe`
+- Size: 112,588,288 bytes
+- SHA-256: `6463FE9BFF630B4FE3243CAF442C078CC65D190E55C6D4023948D571566C5550`
 
 ## Tests not executed
 
-- Final 0.3.0 notification access grant/revocation/reconnection on a physical device
+- Final 0.3.1 notification access grant/revocation/reconnection on a physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -169,7 +171,7 @@ Version `0.3.0` (version code 7) introduces shared responsive breakpoints, wrapp
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.3.0 approval/handoff regression remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.3.1 approval/handoff regression remains external.
 
 ## Remaining risk
 

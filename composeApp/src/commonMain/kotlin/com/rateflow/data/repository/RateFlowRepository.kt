@@ -182,6 +182,7 @@ interface RateFlowRepository {
     suspend fun putSetting(key: String, value: String, updatedAtEpochMillis: Long)
     suspend fun protectExistingSensitiveData()
     suspend fun deleteNotificationsBefore(cutoffEpochMillis: Long)
+    suspend fun deleteConversationAndRecords(id: String)
     suspend fun clearLocalData()
 }
 
@@ -987,6 +988,13 @@ class SqlDelightRateFlowRepository(
     override suspend fun deleteNotificationsBefore(cutoffEpochMillis: Long) {
         withContext(Dispatchers.Default) {
             queries.deleteNotificationsBefore(cutoffEpochMillis)
+        }
+    }
+
+    override suspend fun deleteConversationAndRecords(id: String) = withContext(Dispatchers.Default) {
+        queries.transaction {
+            queries.deleteNotificationsForConversation(id)
+            queries.deleteMonitoredConversationById(id)
         }
     }
 

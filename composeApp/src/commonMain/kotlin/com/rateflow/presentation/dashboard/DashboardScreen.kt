@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PendingActions
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -81,13 +80,6 @@ fun DashboardScreen(
             PageHeader(
                 title = "Dashboard",
                 subtitle = "Processing status and actions",
-                trailing = {
-                    if (state.productionProcessingEnabled) {
-                        StatusBadge("PRODUCTION MODE", StatusTone.SUCCESS)
-                    } else {
-                        StatusBadge("DEMONSTRATION MODE", StatusTone.WARNING)
-                    }
-                },
             )
         }
         item {
@@ -214,10 +206,6 @@ fun DashboardScreen(
         }
         item {
             WrappingRow {
-                Button(onClick = { onNavigate(AppDestination.TEST_CONSOLE) }) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null)
-                    Text("Run test")
-                }
                 OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) {
                     Text("Open approval queue")
                 }

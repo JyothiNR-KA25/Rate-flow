@@ -567,6 +567,12 @@ DELETE FROM incoming_notification;
 deleteNotificationsBefore:
 DELETE FROM incoming_notification WHERE received_at < ?;
 
+deleteNotificationsForConversation:
+DELETE FROM incoming_notification WHERE conversation_id = ?;
+
+deleteMonitoredConversationById:
+DELETE FROM monitored_conversation WHERE id = ?;
+
 deleteMessageTemplates:
 DELETE FROM message_template;
 

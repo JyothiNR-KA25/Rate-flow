@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -25,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,8 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rateflow.domain.model.CalculationInputField
+import com.rateflow.domain.model.CalculationRuleDefinition
+import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
-import com.rateflow.presentation.ThemePreference
 import com.rateflow.presentation.components.PageHeader
 import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SectionHeader
@@ -64,16 +65,14 @@ private enum class SettingsSection(val label: String) {
 fun SettingsScreen(
     state: RateFlowUiState,
     onSetMonitoring: (Boolean) -> Unit,
-    onSetProductionProcessing: (Boolean) -> Unit,
     onSetCalculationInputField: (CalculationInputField) -> Unit,
+    onSaveCalculationRule: (CalculationRuleDefinition, String, Int, String) -> Unit,
     onSetExtractionLabels: (String, String) -> Unit,
     onSetGroupingSeparators: (Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRefreshCapabilities: () -> Unit,
-    onSetTheme: (ThemePreference) -> Unit,
     onSetRetentionDays: (Int) -> Unit,
     onSetRetainRaw: (Boolean) -> Unit,
-    onRestoreDefaults: () -> Unit,
     onExportBackup: (String) -> Unit,
     onRestoreBackup: (String) -> Unit,
     onClearData: () -> Unit,
@@ -126,21 +125,6 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Settings, "Appearance") {
-                Text("Theme", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(RateFlowSpacing.small))
-                WrappingRow {
-                    ThemePreference.entries.forEach { preference ->
-                        FilterChip(
-                            selected = state.themePreference == preference,
-                            onClick = { onSetTheme(preference) },
-                            label = { Text(preference.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                        )
-                    }
-                }
-            }
-        }
-        item {
             SectionHeader("About")
             Spacer(Modifier.height(RateFlowSpacing.small))
             Text("RateFlow ${state.platformCapabilities.applicationVersion}")
@@ -149,15 +133,7 @@ fun SettingsScreen(
         }
         if (selectedSection == SettingsSection.PROCESSING) {
         item {
-            SettingsCard(Icons.Outlined.Settings, "Processing mode") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Production processing", style = MaterialTheme.typography.titleMedium)
-                        Text("Always enabled for client use.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(state.productionProcessingEnabled, onSetProductionProcessing, enabled = false)
-                }
-                Spacer(Modifier.height(RateFlowSpacing.small))
+            SettingsCard(Icons.Outlined.Lock, "Authorization") {
                 Text("Authorized device", style = MaterialTheme.typography.labelLarge)
                 Text(state.authorizedDeviceId ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(RateFlowSpacing.small))
@@ -217,13 +193,16 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Restore, "Default formulas") {
+            SettingsCard(Icons.Outlined.Settings, "Calculation formulas") {
                 Text("BUY = FTS × 0.99", style = MaterialTheme.typography.titleMedium)
                 Text("SELL = FTS × 1.01", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(RateFlowSpacing.small))
-                StatusBadge("READY", StatusTone.SUCCESS)
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                OutlinedButton(onClick = onRestoreDefaults) { Text("Restore defaults") }
+                state.calculationRules.forEachIndexed { index, rule ->
+                    CalculationRuleSettings(rule, onSaveCalculationRule)
+                    if (index < state.calculationRules.lastIndex) {
+                        HorizontalDivider(Modifier.padding(vertical = RateFlowSpacing.medium))
+                    }
+                }
             }
         }
         }
@@ -323,6 +302,45 @@ fun SettingsScreen(
                 TextButton(onClick = { backupMode = null; backupPassphrase = "" }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun CalculationRuleSettings(
+    rule: CalculationRuleDefinition,
+    onSave: (CalculationRuleDefinition, String, Int, String) -> Unit,
+) {
+    var precision by remember(rule.id, rule.version) { mutableStateOf(rule.decimalPrecision) }
+    var roundingMode by remember(rule.id, rule.version) { mutableStateOf(rule.roundingMode) }
+    Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+        StatusBadge(
+            rule.transactionType.name,
+            if (rule.transactionType == TransactionType.BUY) StatusTone.SUCCESS else StatusTone.INFORMATION,
+        )
+        Text("Factor ${rule.adjustment.toPlainString()}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Decimal precision", style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = { precision = (precision - 1).coerceAtLeast(0) }) {
+                Icon(Icons.Outlined.Remove, "Decrease precision")
+            }
+            Text(precision.toString(), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.IconButton(onClick = { precision = (precision + 1).coerceAtMost(6) }) {
+                Icon(Icons.Outlined.Add, "Increase precision")
+            }
+        }
+        Text("Rounding mode", style = MaterialTheme.typography.labelLarge)
+        WrappingRow {
+            listOf("HALF_UP", "HALF_EVEN", "DOWN", "UP", "FLOOR", "CEILING").forEach { mode ->
+                FilterChip(
+                    selected = roundingMode == mode,
+                    onClick = { roundingMode = mode },
+                    label = { Text(mode) },
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = { onSave(rule, rule.adjustment.toPlainString(), precision, roundingMode) },
+        ) { Text("Save ${rule.transactionType.name} settings") }
     }
 }
 

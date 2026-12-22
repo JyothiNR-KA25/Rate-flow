@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.rateflow.presentation.ThemePreference
 
 val DeepTeal = Color(0xFF00685B)
 val TealContainer = Color(0xFFCDEBE3)
@@ -109,17 +108,9 @@ fun rateFlowPagePadding(maxWidth: Dp): Dp = when {
 }
 
 @Composable
-fun RateFlowTheme(
-    preference: ThemePreference,
-    content: @Composable () -> Unit,
-) {
-    val dark = when (preference) {
-        ThemePreference.SYSTEM -> isSystemInDarkTheme()
-        ThemePreference.LIGHT -> false
-        ThemePreference.DARK -> true
-    }
+fun RateFlowTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
         typography = RateFlowTypography,
         shapes = RateFlowShapes,
         content = content,
