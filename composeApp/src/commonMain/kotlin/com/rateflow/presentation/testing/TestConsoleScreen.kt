@@ -36,7 +36,9 @@ import com.rateflow.presentation.components.PageHeader
 import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 private val validBuyPreset = "FTS: 2650\nG/S Rate: 85.50\nBUY"
 private val validSellPreset = "FTS: 2650\nG/S Rate: 85.50\nSELL"
@@ -51,15 +53,17 @@ fun TestConsoleScreen(
     onSetTransactionOverride: (TransactionType?) -> Unit,
     onRun: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
-    ) {
-        item { PageHeader("Test console", "Run the complete deterministic pipeline without WhatsApp notifications") }
+    BoxWithConstraints {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
+        ) {
+        item { PageHeader("Test console", "Check parsing and calculations locally") }
         item {
             Surface(color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), shape = MaterialTheme.shapes.medium) {
                 Text(
-                    "All console records are permanently marked as demonstration data and cannot be prepared for sending.",
+                    "Test records cannot be sent to WhatsApp.",
                     Modifier.fillMaxWidth().padding(RateFlowSpacing.medium),
                 )
             }
@@ -67,7 +71,7 @@ fun TestConsoleScreen(
         item {
             Text("Sample presets", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 OutlinedButton(onClick = { onPreset(validBuyPreset) }) { Text("Valid BUY") }
                 OutlinedButton(onClick = { onPreset(validSellPreset) }) { Text("Valid SELL") }
                 OutlinedButton(onClick = { onPreset(incompletePreset) }) { Text("Missing FTS") }
@@ -75,9 +79,9 @@ fun TestConsoleScreen(
             }
         }
         item {
-            Text("Manual transaction override (for unresolved/conflicting side)", style = MaterialTheme.typography.labelLarge)
+            Text("Transaction override", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(
                     selected = state.testTransactionOverride == null,
                     onClick = { onSetTransactionOverride(null) },
@@ -101,24 +105,27 @@ fun TestConsoleScreen(
                 onValueChange = onInputChange,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Synthetic incoming message") },
-                minLines = 7,
+                minLines = 6,
                 maxLines = 12,
             )
             Spacer(Modifier.height(RateFlowSpacing.medium))
-            Button(onClick = onRun, enabled = !state.isBusy && state.testInput.isNotBlank()) {
+            Button(
+                onClick = onRun,
+                enabled = !state.isBusy && state.testInput.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = null)
                 Text(if (state.isBusy) "Processing" else "Run processing")
             }
         }
         state.lastTestResult?.let { result ->
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeader("Pipeline result", result.disposition.name.replace('_', ' '))
-                    StatusBadge(
-                        result.disposition.name.replace('_', ' '),
-                        if (result.generatedMessage != null) StatusTone.SUCCESS else StatusTone.ERROR,
-                    )
-                }
+                SectionHeader("Pipeline result")
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                StatusBadge(
+                    result.disposition.name.replace('_', ' '),
+                    if (result.generatedMessage != null) StatusTone.SUCCESS else StatusTone.ERROR,
+                )
             }
             item {
                 BoxWithConstraints {
@@ -160,7 +167,7 @@ fun TestConsoleScreen(
                                 contentDescription = null,
                                 tint = if (stage.succeeded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             )
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(stage.stage.name.replace('_', ' '), style = MaterialTheme.typography.labelLarge)
                                 Text(stage.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -182,6 +189,7 @@ fun TestConsoleScreen(
                     )
                 }
             }
+        }
         }
     }
 }

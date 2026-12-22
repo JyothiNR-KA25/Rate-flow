@@ -2,7 +2,7 @@ package com.rateflow.presentation.automation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Rule
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -26,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,9 +52,13 @@ import com.rateflow.domain.workflow.AutomationRuleMatcher
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun AutomationRulesScreen(
@@ -62,30 +68,31 @@ fun AutomationRulesScreen(
     onDelete: (String) -> Unit,
 ) {
     var selectedId by remember { mutableStateOf(state.automationRules.firstOrNull()?.id) }
+    var mobileEditor by remember { mutableStateOf(false) }
     val selected = state.automationRules.firstOrNull { it.id == selectedId } ?: state.automationRules.firstOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 980.dp) {
+        if (maxWidth >= RateFlowBreakpoints.splitPane) {
             Row(Modifier.fillMaxSize()) {
-                RuleList(state, selected?.id, { selectedId = it }, onCreate, Modifier.width(360.dp))
+                RuleList(state, selected?.id, { selectedId = it }, onCreate, Modifier.width(340.dp))
                 AutomationRuleEditor(selected, state, onSave, onDelete, Modifier.weight(1f))
             }
+        } else if (mobileEditor && selected != null) {
+            AutomationRuleEditor(
+                selected,
+                state,
+                onSave,
+                { id -> onDelete(id); mobileEditor = false },
+                Modifier.fillMaxSize(),
+                onBack = { mobileEditor = false },
+            )
         } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(RateFlowSpacing.large),
-                verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
-            ) {
-                item {
-                    PageHeader(
-                        "Automation rules",
-                        "Deterministic source filtering, extraction, routing, and conflict priority",
-                        trailing = { Button(onClick = onCreate) { Icon(Icons.Outlined.Add, null); Text("New") } },
-                    )
-                }
-                items(state.automationRules, key = { it.id }) { rule ->
-                    RuleListItem(rule, selected?.id == rule.id) { selectedId = rule.id }
-                }
-                item { AutomationRuleEditor(selected, state, onSave, onDelete, Modifier.fillMaxWidth(), false) }
-            }
+            RuleList(
+                state,
+                selected?.id,
+                { id -> selectedId = id; mobileEditor = true },
+                onCreate,
+                Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -98,21 +105,27 @@ private fun RuleList(
     onCreate: () -> Unit,
     modifier: Modifier,
 ) {
-    LazyColumn(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
+        ) {
         item {
             PageHeader(
                 "Automation rules",
-                "Highest matching priority wins; conflicting peers require review",
+                "Route matched notifications to the right output.",
                 trailing = { Button(onClick = onCreate) { Icon(Icons.Outlined.Add, null); Text("New") } },
             )
             Spacer(Modifier.height(RateFlowSpacing.medium))
         }
         if (state.automationRules.isEmpty()) {
-            item { EmptyState(Icons.AutoMirrored.Outlined.Rule, "No automation rules", "Create a rule after configuring calculation rules and templates.") }
+            item { EmptyState(Icons.AutoMirrored.Outlined.Rule, "No automation rules", "Create a rule after adding calculations and templates.") }
         } else {
             items(state.automationRules, key = { it.id }) { rule ->
                 RuleListItem(rule, selectedId == rule.id) { onSelect(rule.id) }
             }
+        }
         }
     }
 }
@@ -126,8 +139,9 @@ private fun RuleListItem(rule: AutomationRuleDefinition, selected: Boolean, onCl
         elevation = CardDefaults.cardElevation(0.dp),
     ) {
         Column(Modifier.padding(RateFlowSpacing.medium)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(rule.name, style = MaterialTheme.typography.titleMedium)
+            Text(rule.name, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            WrappingRow {
                 StatusBadge(if (rule.isActive) "ACTIVE" else "INACTIVE", if (rule.isActive) StatusTone.SUCCESS else StatusTone.NEUTRAL)
             }
             Text("Priority ${rule.priority} • v${rule.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -143,6 +157,7 @@ private fun AutomationRuleEditor(
     onDelete: (String) -> Unit,
     modifier: Modifier,
     includeHeader: Boolean = true,
+    onBack: (() -> Unit)? = null,
 ) {
     if (rule == null) {
         EmptyState(Icons.AutoMirrored.Outlined.Rule, "Select an automation rule", "Choose a rule or create a new inactive rule.", modifier)
@@ -180,57 +195,68 @@ private fun AutomationRuleEditor(
         (maximumText.isBlank() || maximumValue != null) &&
         (minimumValue == null || maximumValue == null || minimumValue <= maximumValue)
 
-    Column(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium)) {
-        if (includeHeader) PageHeader("Rule editor", "All matching inputs are deterministic and local")
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        val compact = maxWidth < RateFlowBreakpoints.compact
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+        ) {
+        if (includeHeader) {
+            if (onBack != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to rules") }
+                    Text("Edit automation", style = MaterialTheme.typography.headlineMedium)
+                }
+            } else {
+                PageHeader("Rule editor", "Deterministic local routing")
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Rule enabled", style = MaterialTheme.typography.titleMedium)
+            Text("Active", style = MaterialTheme.typography.titleMedium)
             Switch(draft.isActive, { draft = draft.copy(isActive = it) })
         }
         OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, label = { Text("Rule name") }, modifier = Modifier.fillMaxWidth())
+        SectionHeader("Match", "Choose the source and message conditions")
         SelectionRow("Source conversation", (listOf<String?>(null) + state.conversations.map { it.id }), draft.sourceConversationId, { id ->
             id?.let { sourceId -> state.conversations.firstOrNull { it.id == sourceId }?.displayName } ?: "Any source"
         }) { draft = draft.copy(sourceConversationId = it) }
-        OutlinedTextField(includeText, { includeText = it }, label = { Text("Included keywords (comma-separated)") }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+        OutlinedTextField(includeText, { includeText = it }, label = { Text("Include keywords") }, modifier = Modifier.fillMaxWidth())
+        WrappingRow {
             KeywordMatchMode.entries.forEach { mode ->
                 FilterChip(draft.keywordMatchMode == mode, { draft = draft.copy(keywordMatchMode = mode) }, label = { Text(mode.name) })
             }
         }
-        OutlinedTextField(excludeText, { excludeText = it }, label = { Text("Excluded keywords (comma-separated)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(excludeText, { excludeText = it }, label = { Text("Exclude keywords") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             draft.contentRegex.orEmpty(),
             { draft = draft.copy(contentRegex = it.ifBlank { null }) },
-            label = { Text("Restricted content regex (optional)") },
-            supportingText = { Text(regexIssue?.message ?: "Maximum 256 characters; lookarounds, backreferences, and nested quantifiers are blocked.") },
+            label = { Text("Content pattern (optional)") },
+            supportingText = { Text(regexIssue?.message ?: "Restricted safe pattern, up to 256 characters") },
             isError = regexIssue != null,
             modifier = Modifier.fillMaxWidth(),
         )
+        SectionHeader("Extract", "Labels and accepted input range")
         OutlinedTextField(ftsText, { ftsText = it }, label = { Text("FTS labels") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(gsText, { gsText = it }, label = { Text("G/S Rate labels") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             stripTokensText,
             { stripTokensText = it },
-            label = { Text("Currency/unit text to strip (comma-separated)") },
+            label = { Text("Text to remove") },
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-            OutlinedTextField(
-                minimumText,
-                { minimumText = it },
-                label = { Text("Minimum input (optional)") },
-                singleLine = true,
-                isError = minimumText.isNotBlank() && minimumValue == null,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                maximumText,
-                { maximumText = it },
-                label = { Text("Maximum input (optional)") },
-                singleLine = true,
-                isError = maximumText.isNotBlank() && maximumValue == null,
-                modifier = Modifier.weight(1f),
-            )
+        if (compact) {
+            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                InputBoundField("Minimum input", minimumText, { minimumText = it }, minimumText.isNotBlank() && minimumValue == null, Modifier.fillMaxWidth())
+                InputBoundField("Maximum input", maximumText, { maximumText = it }, maximumText.isNotBlank() && maximumValue == null, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                InputBoundField("Minimum input", minimumText, { minimumText = it }, minimumText.isNotBlank() && minimumValue == null, Modifier.weight(1f))
+                InputBoundField("Maximum input", maximumText, { maximumText = it }, maximumText.isNotBlank() && maximumValue == null, Modifier.weight(1f))
+            }
         }
+        SectionHeader("Route", "Calculation, template, and destination")
         SelectionRow("Calculation input", CalculationInputField.entries, draft.calculationInputField, { it.name }) {
             draft = draft.copy(calculationInputField = it)
         }
@@ -248,7 +274,7 @@ private fun AutomationRuleEditor(
             id?.let { destinationId -> state.destinations.firstOrNull { it.id == destinationId }?.label } ?: "Select during review"
         }) { draft = draft.copy(destinationConversationId = it) }
         OutlinedTextField(priorityText, { priorityText = it.filter(Char::isDigit).take(6) }, label = { Text("Priority") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+        WrappingRow {
             Button(
                 onClick = {
                     onSave(
@@ -268,6 +294,8 @@ private fun AutomationRuleEditor(
                 enabled = regexIssue == null && boundsValid && draft.name.isNotBlank() && ftsText.toListValues().isNotEmpty(),
             ) { Text("Save rule") }
             OutlinedButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, null); Text("Delete") }
+        }
+        Spacer(Modifier.height(RateFlowSpacing.medium))
         }
     }
     if (confirmDelete) {
@@ -291,12 +319,30 @@ private fun <T> SelectionRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.xSmall)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+        WrappingRow {
             options.forEach { option ->
                 FilterChip(selected == option, { onSelect(option) }, label = { Text(display(option)) })
             }
         }
     }
+}
+
+@Composable
+private fun InputBoundField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    isError: Boolean,
+    modifier: Modifier,
+) {
+    OutlinedTextField(
+        value,
+        onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        modifier = modifier,
+    )
 }
 
 private fun String.toListValues(): List<String> =

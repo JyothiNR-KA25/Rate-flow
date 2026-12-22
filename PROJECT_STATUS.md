@@ -46,6 +46,9 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Added passphrase-encrypted configuration backup/restore with safe device-binding exclusion and disabled-on-restore routing.
 - Added configurable currency/unit stripping, numeric bounds, rounding mode, and grouped number formatting.
 - Added WorkManager periodic retention cleanup and executable v1-to-current SQLDelight migration coverage.
+- Added shared responsive breakpoints, compact spacing, wrapping controls, scroll-safe dialogs, and mobile list/detail workflows.
+- Simplified operational copy and categorized Settings into General, Processing, Privacy, and Data views.
+- Visually verified onboarding, every primary screen, all editors, representative dialogs, and populated approval actions at 360 × 760 dp.
 
 ## Concise implementation plan
 
@@ -66,20 +69,21 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Automated desktop/common tests: 49 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
-- Android emulator UI smoke flow: passed with no fatal runtime logs
+- Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
-- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.2.1 flexible-format approval/handoff regression pending
+- Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap
+- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.0 approval/handoff regression pending
 
 ## Current blockers
 
-- Final 0.2.1 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Final 0.3.0 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.2.1-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.2.1.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.2.1.exe`
+- Android debug APK: `dist/RateFlow-0.3.0-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.0.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.0.exe`
 
 ## Decisions
 

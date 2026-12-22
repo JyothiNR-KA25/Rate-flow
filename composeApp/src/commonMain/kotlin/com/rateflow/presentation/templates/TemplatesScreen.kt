@@ -2,7 +2,6 @@ package com.rateflow.presentation.templates
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,9 +47,13 @@ import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 private val templateVariables = listOf(
     "fts",
@@ -71,18 +76,20 @@ fun TemplatesScreen(
 ) {
     var selectedId by remember { mutableStateOf(state.templates.firstOrNull()?.id) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var mobileEditor by remember { mutableStateOf(false) }
     val selected = state.templates.firstOrNull { it.id == selectedId } ?: state.templates.firstOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 900.dp
+        val wide = maxWidth >= RateFlowBreakpoints.splitPane
+        val pagePadding = rateFlowPagePadding(maxWidth)
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(340.dp).verticalScroll(rememberScrollState()).padding(RateFlowSpacing.large),
+                    Modifier.width(340.dp).verticalScroll(rememberScrollState()).padding(pagePadding),
                     verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
                 ) {
                     PageHeader(
-                        "Message templates",
-                        "Versioned generated-content definitions",
+                        "Templates",
+                        "Generated message formats",
                         trailing = {
                             Button(onClick = { showCreateDialog = true }) {
                                 Icon(Icons.Outlined.Add, contentDescription = null)
@@ -92,7 +99,7 @@ fun TemplatesScreen(
                     )
                     Spacer(Modifier.height(RateFlowSpacing.small))
                     if (state.templates.isEmpty()) {
-                        EmptyState(Icons.AutoMirrored.Outlined.TextSnippet, "No templates", "Create a demonstration template to preview structured output.")
+                        EmptyState(Icons.AutoMirrored.Outlined.TextSnippet, "No templates", "Create a BUY or SELL template.")
                     } else {
                         state.templates.forEach { template ->
                             TemplateListItem(template, selected?.id == template.id) { selectedId = template.id }
@@ -101,19 +108,32 @@ fun TemplatesScreen(
                 }
                 TemplateEditor(selected, onSave, onDuplicate, Modifier.weight(1f))
             }
+        } else if (mobileEditor && selected != null) {
+            TemplateEditor(
+                selected,
+                onSave,
+                onDuplicate,
+                Modifier.fillMaxSize(),
+                onBack = { mobileEditor = false },
+            )
         } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(RateFlowSpacing.large)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding)) {
                 PageHeader(
-                    "Message templates",
-                    "Create and validate deterministic generated messages",
+                    "Templates",
+                    "Generated message formats",
                     trailing = { Button(onClick = { showCreateDialog = true }) { Text("New") } },
                 )
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 state.templates.forEach { template ->
-                    TemplateListItem(template, selected?.id == template.id) { selectedId = template.id }
+                    TemplateListItem(template, selected?.id == template.id) {
+                        selectedId = template.id
+                        mobileEditor = true
+                    }
                     Spacer(Modifier.height(RateFlowSpacing.small))
                 }
-                TemplateEditor(selected, onSave, onDuplicate, Modifier.fillMaxWidth(), includePadding = false)
+                if (state.templates.isEmpty()) {
+                    EmptyState(Icons.AutoMirrored.Outlined.TextSnippet, "No templates", "Create a BUY or SELL template.")
+                }
             }
         }
     }
@@ -137,8 +157,9 @@ private fun TemplateListItem(template: MessageTemplate, selected: Boolean, onCli
         elevation = CardDefaults.cardElevation(0.dp),
     ) {
         Column(Modifier.padding(RateFlowSpacing.medium)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(template.name, style = MaterialTheme.typography.titleMedium)
+            Text(template.name, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            WrappingRow {
                 StatusBadge(template.transactionType.name, StatusTone.INFORMATION)
             }
             Spacer(Modifier.height(RateFlowSpacing.xSmall))
@@ -158,6 +179,7 @@ private fun TemplateEditor(
     onDuplicate: (MessageTemplate) -> Unit,
     modifier: Modifier,
     includePadding: Boolean = true,
+    onBack: (() -> Unit)? = null,
 ) {
     if (template == null) {
         EmptyState(Icons.AutoMirrored.Outlined.TextSnippet, "Select a template", "Choose a template to edit its generated content.", modifier)
@@ -189,32 +211,32 @@ private fun TemplateEditor(
             "time" to "10:30",
         ),
     )
-    Column(
-        modifier = modifier.then(if (includePadding) Modifier.padding(RateFlowSpacing.large) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
+    BoxWithConstraints(modifier) {
+        val pagePadding = if (includePadding) rateFlowPagePadding(maxWidth) else 0.dp
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+        ) {
+            if (onBack != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to templates") }
+                    Text("Edit template", style = MaterialTheme.typography.headlineMedium)
+                }
+            } else {
                 Text("Template editor", style = MaterialTheme.typography.headlineMedium)
-                Text("Template v${template.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Active")
-                    Switch(active, { active = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Demonstration")
-                    Switch(demonstrationOnly, { demonstrationOnly = it })
-                }
+            Text("Version ${template.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Active", style = MaterialTheme.typography.titleMedium)
+                Switch(active, { active = it })
             }
-        }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Test-only", style = MaterialTheme.typography.titleMedium)
+                Switch(demonstrationOnly, { demonstrationOnly = it })
+            }
         OutlinedTextField(name, { name = it }, label = { Text("Template name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Text("Available variables", style = MaterialTheme.typography.labelLarge)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
-        ) {
+        WrappingRow {
             templateVariables.forEach { variable ->
                 OutlinedButton(onClick = { content += "{{$variable}}" }) { Text(variable) }
             }
@@ -240,21 +262,23 @@ private fun TemplateEditor(
         ) {
             Text(preview.content ?: "Resolve template validation errors to preview.", Modifier.fillMaxWidth().padding(RateFlowSpacing.medium))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+        WrappingRow {
             Button(
                 onClick = { onSave(draft.copy(version = template.version + 1)) },
                 enabled = name.isNotBlank() && validation.issues.isEmpty(),
-            ) { Text(if (demonstrationOnly) "Save demo version" else "Save production version") }
+            ) { Text("Save version") }
             OutlinedButton(onClick = { onDuplicate(template) }) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                 Text("Duplicate")
             }
         }
         Text(
-            "The original incoming message is never available as a template variable.",
+            "Original incoming text cannot be inserted into templates.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(RateFlowSpacing.medium))
+        }
     }
 }
 
@@ -266,9 +290,9 @@ private fun CreateTemplateDialog(onDismiss: () -> Unit, onCreate: (String, Trans
         onDismissRequest = onDismiss,
         title = { Text("Create template") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Template name") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            ScrollableDialogContent {
+                OutlinedTextField(name, { name = it }, label = { Text("Template name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                WrappingRow {
                     FilterChip(type == TransactionType.BUY, { type = TransactionType.BUY }, label = { Text("BUY") })
                     FilterChip(type == TransactionType.SELL, { type = TransactionType.SELL }, label = { Text("SELL") })
                 }

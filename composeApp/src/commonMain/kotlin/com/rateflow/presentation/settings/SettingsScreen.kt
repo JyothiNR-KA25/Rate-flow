@@ -2,6 +2,7 @@ package com.rateflow.presentation.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -44,10 +45,20 @@ import com.rateflow.domain.model.CalculationInputField
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.ThemePreference
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
+
+private enum class SettingsSection(val label: String) {
+    GENERAL("General"),
+    PROCESSING("Processing"),
+    PRIVACY("Privacy"),
+    DATA("Data"),
+}
 
 @Composable
 fun SettingsScreen(
@@ -72,25 +83,40 @@ fun SettingsScreen(
     var backupPassphrase by remember { mutableStateOf("") }
     var ftsLabels by remember(state.ftsLabels) { mutableStateOf(state.ftsLabels) }
     var gsRateLabels by remember(state.gsRateLabels) { mutableStateOf(state.gsRateLabels) }
-    LazyColumn(
-        modifier = Modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
-    ) {
-        item { PageHeader("Settings", "Local preferences, privacy controls, and platform capabilities") }
+    var selectedSection by remember { mutableStateOf(SettingsSection.GENERAL) }
+    BoxWithConstraints {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
+        ) {
+        item { PageHeader("Settings", "App configuration and local data") }
+        item {
+            WrappingRow {
+                SettingsSection.entries.forEach { section ->
+                    FilterChip(
+                        selected = selectedSection == section,
+                        onClick = { selectedSection = section },
+                        label = { Text(section.label) },
+                    )
+                }
+            }
+        }
+        if (selectedSection == SettingsSection.GENERAL) {
         item {
             SettingsCard(Icons.Outlined.Notifications, "Monitoring") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Enable notification processing", style = MaterialTheme.typography.titleMedium)
-                        Text("Disabled monitoring ignores newly observed notifications.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Process notifications", style = MaterialTheme.typography.titleMedium)
+                        Text("Pause to ignore new notifications.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(state.monitoringEnabled, onSetMonitoring)
                 }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                WrappingRow {
                     if (state.platformCapabilities.supportsNotificationAccess) {
-                        OutlinedButton(onClick = onOpenNotificationSettings) { Text("Manage notification access") }
-                        OutlinedButton(onClick = onRefreshCapabilities) { Text("Refresh status") }
+                        OutlinedButton(onClick = onOpenNotificationSettings) { Text("Notification access") }
+                        OutlinedButton(onClick = onRefreshCapabilities) { Text("Refresh") }
                     }
                     StatusBadge(
                         if (state.platformCapabilities.notificationAccessGranted) "ACCESS GRANTED" else state.platformCapabilities.platformName.uppercase(),
@@ -100,27 +126,42 @@ fun SettingsScreen(
             }
         }
         item {
+            SettingsCard(Icons.Outlined.Settings, "Appearance") {
+                Text("Theme", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(RateFlowSpacing.small))
+                WrappingRow {
+                    ThemePreference.entries.forEach { preference ->
+                        FilterChip(
+                            selected = state.themePreference == preference,
+                            onClick = { onSetTheme(preference) },
+                            label = { Text(preference.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            SectionHeader("About")
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            Text("RateFlow ${state.platformCapabilities.applicationVersion}")
+            Text(state.platformCapabilities.platformName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        }
+        if (selectedSection == SettingsSection.PROCESSING) {
+        item {
             SettingsCard(Icons.Outlined.Settings, "Processing mode") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Enable production processing", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Production processing is required for client operation and stays enabled.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text("Production processing", style = MaterialTheme.typography.titleMedium)
+                        Text("Always enabled for client use.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(state.productionProcessingEnabled, onSetProductionProcessing, enabled = false)
                 }
                 Spacer(Modifier.height(RateFlowSpacing.small))
-                Text(
-                    "Client mode is ON. Review approvals before opening WhatsApp.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(RateFlowSpacing.medium))
-                Text("Authorized device", style = MaterialTheme.typography.titleMedium)
+                Text("Authorized device", style = MaterialTheme.typography.labelLarge)
                 Text(state.authorizedDeviceId ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(RateFlowSpacing.small))
-                Text("Authorized WhatsApp profile", style = MaterialTheme.typography.titleMedium)
+                Text("WhatsApp profile", style = MaterialTheme.typography.labelLarge)
                 Text(state.authorizedWhatsAppPackage ?: "Not bound yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 state.authorizationError?.let { message ->
                     Spacer(Modifier.height(RateFlowSpacing.small))
@@ -132,10 +173,10 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Settings, "Extraction and calculation input") {
-                Text("Calculation input field", style = MaterialTheme.typography.titleMedium)
+            SettingsCard(Icons.Outlined.Settings, "Extraction") {
+                Text("Calculation input", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(RateFlowSpacing.small))
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                WrappingRow {
                     FilterChip(
                         selected = state.calculationInputField == CalculationInputField.FTS,
                         onClick = { onSetCalculationInputField(CalculationInputField.FTS) },
@@ -148,63 +189,56 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                Text("FTS labels (comma-separated)", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(RateFlowSpacing.xSmall))
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = ftsLabels,
                     onValueChange = { ftsLabels = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    label = { Text("FTS labels") },
                 )
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                Text("G/S Rate labels (comma-separated)", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(RateFlowSpacing.xSmall))
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = gsRateLabels,
                     onValueChange = { gsRateLabels = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    label = { Text("G/S Rate labels") },
                 )
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                OutlinedButton(onClick = { onSetExtractionLabels(ftsLabels, gsRateLabels) }) { Text("Save extraction settings") }
+                OutlinedButton(onClick = { onSetExtractionLabels(ftsLabels, gsRateLabels) }) { Text("Save labels") }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Use thousands separators", style = MaterialTheme.typography.titleMedium)
-                        Text("Example: 10,100.00 instead of 10100.00 in generated messages.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Example: 10,100.00", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(state.useGroupingSeparators, onSetGroupingSeparators)
                 }
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Settings, "Appearance") {
-                Text("Theme", style = MaterialTheme.typography.labelLarge)
+            SettingsCard(Icons.Outlined.Restore, "Default formulas") {
+                Text("BUY = FTS × 0.99", style = MaterialTheme.typography.titleMedium)
+                Text("SELL = FTS × 1.01", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(RateFlowSpacing.small))
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                    ThemePreference.entries.forEach { preference ->
-                        FilterChip(
-                            selected = state.themePreference == preference,
-                            onClick = { onSetTheme(preference) },
-                            label = { Text(preference.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                        )
-                    }
-                }
+                StatusBadge("READY", StatusTone.SUCCESS)
+                Spacer(Modifier.height(RateFlowSpacing.medium))
+                OutlinedButton(onClick = onRestoreDefaults) { Text("Restore defaults") }
             }
         }
+        }
+        if (selectedSection == SettingsSection.PRIVACY) {
         item {
             SettingsCard(Icons.Outlined.Lock, "Privacy and retention") {
-                Text("Source notification content is encrypted and retained by default so approval previews and manual review remain auditable. It follows the configured retention period and is never transmitted.")
-                Spacer(Modifier.height(RateFlowSpacing.medium))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Retain raw notification content", style = MaterialTheme.typography.titleMedium)
-                        Text("Enable only for local troubleshooting; content follows the same retention period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Retain notification text", style = MaterialTheme.typography.titleMedium)
+                        Text("Encrypted and stored locally.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(state.retainRawNotifications, onSetRetainRaw)
                 }
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                Text("Structured record retention", style = MaterialTheme.typography.titleMedium)
+                Text("Retention period", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.IconButton(onClick = { onSetRetentionDays(state.retentionDays - 30) }) {
                         Icon(Icons.Outlined.Remove, "Reduce retention")
@@ -214,44 +248,29 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.Add, "Increase retention")
                     }
                 }
-                Text("No telemetry, analytics, cloud storage, synchronization, or internet permission is used by the application.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Local only. No internet, cloud, analytics, or telemetry.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            SettingsCard(Icons.Outlined.Restore, "Business rule configuration") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Production requires approved configuration", style = MaterialTheme.typography.titleMedium)
-                        Text("Default formulas are BUY = FTS × 0.99 and SELL = FTS × 1.01. Update only with approved changes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    StatusBadge("PENDING CLIENT RULES", StatusTone.WARNING)
-                }
+            SettingsCard(Icons.Outlined.Save, "Encrypted backup") {
+                Text("Export or restore configuration with a passphrase.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
-                OutlinedButton(onClick = onRestoreDefaults) { Text("Restore default configuration") }
-            }
-        }
-        item {
-            SettingsCard(Icons.Outlined.Save, "Encrypted backup and restore") {
-                Text("Export configuration as a passphrase-encrypted file. Device authorization is never included, and restored routing stays disabled until verified.")
-                Spacer(Modifier.height(RateFlowSpacing.medium))
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                WrappingRow {
                     Button(onClick = { backupPassphrase = ""; backupMode = "export" }) { Text("Export backup") }
                     OutlinedButton(onClick = { backupPassphrase = ""; backupMode = "restore" }) { Text("Restore backup") }
                 }
             }
         }
+        }
+        if (selectedSection == SettingsSection.DATA) {
         item {
-            SettingsCard(Icons.Outlined.DeleteForever, "Local data management") {
-                Text("Delete all RateFlow conversations, records, approvals, templates, rules, settings, and errors from this platform.")
+            SettingsCard(Icons.Outlined.DeleteForever, "Delete local data") {
+                Text("Remove all RateFlow data from this device.")
                 Spacer(Modifier.height(RateFlowSpacing.medium))
                 Button(onClick = { confirmClear = true }) { Text("Delete local data") }
             }
         }
-        item {
-            SectionHeader("About")
-            Spacer(Modifier.height(RateFlowSpacing.small))
-            Text("RateFlow ${state.platformCapabilities.applicationVersion}")
-            Text(state.platformCapabilities.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         }
     }
     if (confirmClear) {
@@ -271,12 +290,12 @@ fun SettingsScreen(
             onDismissRequest = { backupMode = null; backupPassphrase = "" },
             title = { Text(if (restoring) "Restore encrypted backup" else "Export encrypted backup") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                ScrollableDialogContent {
                     Text(
                         if (restoring) {
-                            "Choose the backup file next. Restored source, destination, and automation entries are disabled until you verify them."
+                            "Restored routing remains disabled until verified."
                         } else {
-                            "Remember this passphrase. It is not stored and the backup cannot be restored without it."
+                            "This passphrase cannot be recovered."
                         },
                     )
                     OutlinedTextField(
@@ -285,6 +304,7 @@ fun SettingsScreen(
                         label = { Text("Backup passphrase") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text("Minimum 8 characters", style = MaterialTheme.typography.bodySmall)
                 }
@@ -297,7 +317,7 @@ fun SettingsScreen(
                         backupPassphrase = ""
                     },
                     enabled = backupPassphrase.length >= 8,
-                ) { Text(if (restoring) "Choose and restore" else "Choose export location") }
+                ) { Text(if (restoring) "Restore" else "Export") }
             },
             dismissButton = {
                 TextButton(onClick = { backupMode = null; backupPassphrase = "" }) { Text("Cancel") }
@@ -316,7 +336,7 @@ private fun SettingsCard(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         Column(Modifier.fillMaxWidth().padding(RateFlowSpacing.medium)) {
             Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(RateFlowSpacing.medium))
             content()

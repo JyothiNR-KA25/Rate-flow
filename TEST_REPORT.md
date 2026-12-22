@@ -114,7 +114,7 @@ An ADB/UIAutomator smoke flow also passed:
 - DPI-aware visual review: passed at Windows 125% scaling with no clipping or overlap
 - Windows MSI packaging: passed
 - Windows EXE packaging: passed
-- Android mobile UI: onboarding, Dashboard, Automation Rules, Settings, backup document picker, and resume passed
+- Android mobile UI: 25 representative states at 360 × 760 dp passed, covering onboarding, Dashboard, every primary screen, editor list/detail states, categorized Settings, dialogs, populated approvals, and all approval actions
 
 ## Android startup defect resolved
 
@@ -134,30 +134,32 @@ Version `0.2.0` (version code 5) completes configurable automation/routing, appr
 
 Version `0.2.1` (version code 6) accepts flexibly formatted label/value pairs across one or multiple lines while retaining strict non-guessing validation. It also corrects narrow-screen Dashboard status and action layouts.
 
+Version `0.3.0` (version code 7) introduces shared responsive breakpoints, wrapping controls, mobile list/detail editors, categorized Settings, scroll-safe dialogs, concise copy, and safe system-bar insets. Twenty-five representative mobile states were visually inspected at 360 × 760 dp, including populated approval actions.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.2.1-debug.apk`
-- Size: 18,562,546 bytes
-- Version: `0.2.1` (code 6)
-- SHA-256: `206AF388E179341AF8FC8123A65E0E0840C9A1866A6402C4AD068924268D341A`
+- Path: `dist\RateFlow-0.3.0-debug.apk`
+- Size: 18,562,550 bytes
+- Version: `0.3.0` (code 7)
+- SHA-256: `6CBB206B494FD89FCA923073D1D1473235921213333F19E87357A8DF306865AB`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.2.1.msi`
-- Size: 112,052,058 bytes
-- SHA-256: `6A8155B25AC9CC0F4413CCE13E224E4F3434CD648F57800ABC406A253763DE68`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.0.msi`
+- Size: 112,109,400 bytes
+- SHA-256: `4472E34C306C848923A5F891DC42C74CF46FA7CA05DF3FB4D8FE03347C75D8F0`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.2.1.exe`
-- Size: 112,735,744 bytes
-- SHA-256: `33D298524326D63B92B2FEFAB825402C511D9A938A58773A7066AF381A498662`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.0.exe`
+- Size: 112,793,088 bytes
+- SHA-256: `311E841B7A2CE39B3123A0DA792B186343EACDD92B823CEE5EE5784ACE4CB287`
 
 ## Tests not executed
 
-- Final 0.2.1 notification access grant/revocation/reconnection on a physical device
+- Final 0.3.0 notification access grant/revocation/reconnection on a physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -167,7 +169,7 @@ Version `0.2.1` (version code 6) accepts flexibly formatted label/value pairs ac
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, automation UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.2.1 approval/handoff regression remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.3.0 approval/handoff regression remains external.
 
 ## Remaining risk
 

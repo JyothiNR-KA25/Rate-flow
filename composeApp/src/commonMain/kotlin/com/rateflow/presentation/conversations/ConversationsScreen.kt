@@ -2,6 +2,7 @@ package com.rateflow.presentation.conversations
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,10 +41,14 @@ import com.rateflow.domain.model.TransactionType
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun ConversationsScreen(
@@ -60,18 +65,20 @@ fun ConversationsScreen(
             (filter == null || conversation.type == filter)
     }
 
-    LazyColumn(
-        modifier = Modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
-    ) {
+    BoxWithConstraints {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+        ) {
         item {
             PageHeader(
-                title = "Monitored conversations",
-                subtitle = "Only explicitly enabled identities are eligible for notification processing",
+                title = "Sources",
+                subtitle = "Choose which WhatsApp chats RateFlow may process.",
                 trailing = {
                     Button(onClick = { showAddDialog = true }) {
                         Icon(Icons.Outlined.Add, contentDescription = null)
-                        Text("Configure")
+                        Text("Add")
                     }
                 },
             )
@@ -80,14 +87,14 @@ fun ConversationsScreen(
             SearchField(search, { search = it }, "Search conversations", Modifier.fillMaxWidth())
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All") })
                 FilterChip(selected = filter == ConversationType.GROUP, onClick = { filter = ConversationType.GROUP }, label = { Text("Groups") })
                 FilterChip(selected = filter == ConversationType.INDIVIDUAL, onClick = { filter = ConversationType.INDIVIDUAL }, label = { Text("Individuals") })
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
             Text(
-                "Some notifications expose only display names. Verify identity before enabling monitoring.",
+                "Enable a source only after verifying its displayed name.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -100,7 +107,7 @@ fun ConversationsScreen(
                     if (state.conversations.isEmpty()) {
                         "Android can discover names from available notification metadata, or you can add a disabled configuration for later verification."
                     } else {
-                        "No configured conversations match the current search and filter."
+                        "No sources match this filter."
                     },
                 )
             }
@@ -112,56 +119,61 @@ fun ConversationsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
-                    Row(
+                    Column(
                         Modifier.fillMaxWidth().padding(RateFlowSpacing.medium),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+                        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
                     ) {
-                        Icon(
-                            if (conversation.type == ConversationType.GROUP) Icons.Outlined.Group else Icons.AutoMirrored.Outlined.Chat,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(conversation.displayName, style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(RateFlowSpacing.xSmall))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                                StatusBadge(conversation.type.name, StatusTone.NEUTRAL)
-                                StatusBadge(if (conversation.isEnabled) "MONITORED" else "IGNORED", if (conversation.isEnabled) StatusTone.SUCCESS else StatusTone.NEUTRAL)
-                            }
-                            Spacer(Modifier.height(RateFlowSpacing.xSmall))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.xSmall)) {
-                                FilterChip(
-                                    selected = conversation.defaultTransactionType == null,
-                                    onClick = { onSetDefaultSide(conversation.id, null) },
-                                    label = { Text("Side: Auto") },
-                                )
-                                FilterChip(
-                                    selected = conversation.defaultTransactionType == TransactionType.BUY,
-                                    onClick = { onSetDefaultSide(conversation.id, TransactionType.BUY) },
-                                    label = { Text("BUY") },
-                                )
-                                FilterChip(
-                                    selected = conversation.defaultTransactionType == TransactionType.SELL,
-                                    onClick = { onSetDefaultSide(conversation.id, TransactionType.SELL) },
-                                    label = { Text("SELL") },
-                                )
-                            }
-                            Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (conversation.type == ConversationType.GROUP) Icons.Outlined.Group else Icons.AutoMirrored.Outlined.Chat,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                             Text(
-                                conversation.lastObservedAtEpochMillis?.let { "Last observed: ${formatEpochMillisForDisplay(it)}" }
-                                    ?: "No verified notification observed yet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                conversation.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(horizontal = RateFlowSpacing.small),
+                            )
+                            Switch(
+                                checked = conversation.isEnabled,
+                                onCheckedChange = { onToggle(conversation.id, it) },
                             )
                         }
-                        Switch(
-                            checked = conversation.isEnabled,
-                            onCheckedChange = { onToggle(conversation.id, it) },
+                        WrappingRow {
+                            StatusBadge(conversation.type.name, StatusTone.NEUTRAL)
+                            StatusBadge(
+                                if (conversation.isEnabled) "MONITORED" else "IGNORED",
+                                if (conversation.isEnabled) StatusTone.SUCCESS else StatusTone.NEUTRAL,
+                            )
+                        }
+                        Text("Default side", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        WrappingRow {
+                            FilterChip(
+                                selected = conversation.defaultTransactionType == null,
+                                onClick = { onSetDefaultSide(conversation.id, null) },
+                                label = { Text("Auto") },
+                            )
+                            FilterChip(
+                                selected = conversation.defaultTransactionType == TransactionType.BUY,
+                                onClick = { onSetDefaultSide(conversation.id, TransactionType.BUY) },
+                                label = { Text("BUY") },
+                            )
+                            FilterChip(
+                                selected = conversation.defaultTransactionType == TransactionType.SELL,
+                                onClick = { onSetDefaultSide(conversation.id, TransactionType.SELL) },
+                                label = { Text("SELL") },
+                            )
+                        }
+                        Text(
+                            conversation.lastObservedAtEpochMillis?.let { "Seen ${formatEpochMillisForDisplay(it)}" }
+                                ?: "Waiting for a verified notification",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
+        }
         }
     }
 
@@ -188,14 +200,14 @@ private fun AddConversationDialog(
         onDismissRequest = onDismiss,
         title = { Text("Configure conversation") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium)) {
-                Text("Add a disabled local identity. Enable it only after matching it to observed Android notification metadata.")
-                OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            ScrollableDialogContent {
+                Text("Add the WhatsApp name, then enable it after verification.")
+                OutlinedTextField(name, { name = it }, label = { Text("WhatsApp name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                WrappingRow {
                     FilterChip(selected = type == ConversationType.GROUP, onClick = { type = ConversationType.GROUP }, label = { Text("Group") })
                     FilterChip(selected = type == ConversationType.INDIVIDUAL, onClick = { type = ConversationType.INDIVIDUAL }, label = { Text("Individual") })
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                WrappingRow {
                     FilterChip(selected = defaultSide == null, onClick = { defaultSide = null }, label = { Text("Side auto") })
                     FilterChip(selected = defaultSide == TransactionType.BUY, onClick = { defaultSide = TransactionType.BUY }, label = { Text("Default BUY") })
                     FilterChip(selected = defaultSide == TransactionType.SELL, onClick = { defaultSide = TransactionType.SELL }, label = { Text("Default SELL") })

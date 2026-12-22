@@ -25,11 +25,12 @@ Status date: 2026-12-21
 | Backup/restore | Implemented | Passphrase/PBKDF2/AES-GCM configuration backup; device bindings excluded; routing restored disabled |
 | Retention/deletion | Implemented | Configurable retention, startup cleanup, WorkManager periodic cleanup, complete local deletion |
 | No backend/cloud/AI/telemetry | Implemented | No Internet permission or remote services |
-| Android/Windows screens | Implemented | Dashboard, Sources, Destinations, Templates, Calculation Rules, Automation Rules, Approval, History, Test, Settings |
+| Android/Windows screens | Implemented | Responsive Dashboard, Sources, Destinations, Templates, Calculation Rules, Automation Rules, Approval, History, Test, categorized Settings |
 | Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
-| Final physical-device 0.2.1 regression | External action pending | Requires authorized Android device and WhatsApp account |
+| Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
+| Final physical-device 0.3.0 regression | External action pending | Requires authorized Android device and WhatsApp account |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The debug-signed 0.2.1 artifact includes flexible-format extraction and is verified by JVM and Android instrumentation tests. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The debug-signed 0.3.0 artifact includes flexible-format extraction and the production-quality responsive UI pass, verified by JVM tests, Android instrumentation, and 360 dp visual review. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.

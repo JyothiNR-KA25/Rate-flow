@@ -2,7 +2,7 @@ package com.rateflow.presentation.rules
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Remove
@@ -48,7 +49,10 @@ import com.rateflow.presentation.components.LabeledValue
 import com.rateflow.presentation.components.PageHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 import java.math.RoundingMode
 
 @Composable
@@ -57,39 +61,44 @@ fun RulesScreen(
     onSave: (CalculationRuleDefinition, String, Int, String, Boolean) -> Unit,
 ) {
     var selectedId by remember { mutableStateOf(state.calculationRules.firstOrNull()?.id) }
+    var mobileEditor by remember { mutableStateOf(false) }
     val selected = state.calculationRules.firstOrNull { it.id == selectedId } ?: state.calculationRules.firstOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 900.dp
+        val wide = maxWidth >= RateFlowBreakpoints.splitPane
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                RuleList(state, selected?.id, { selectedId = it }, Modifier.width(360.dp))
+                RuleList(state, selected?.id, { selectedId = it }, Modifier.width(340.dp))
                 RuleEditor(selected, onSave, Modifier.weight(1f))
             }
+        } else if (mobileEditor && selected != null) {
+            RuleEditor(selected, onSave, Modifier.fillMaxSize(), onBack = { mobileEditor = false })
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
-                item { PageHeader("Calculation rules", "Versioned deterministic strategies for BUY and SELL processing") }
-                items(state.calculationRules, key = { it.id }) { rule ->
-                    RuleListItem(rule, selected?.id == rule.id) { selectedId = rule.id }
-                }
-                item { RuleEditor(selected, onSave, Modifier.fillMaxWidth(), includeHeader = false) }
-            }
+            RuleList(
+                state,
+                selected?.id,
+                { id -> selectedId = id; mobileEditor = true },
+                Modifier.fillMaxSize(),
+            )
         }
     }
 }
 
 @Composable
 private fun RuleList(state: RateFlowUiState, selectedId: String?, onSelect: (String) -> Unit, modifier: Modifier) {
-    LazyColumn(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(Modifier.fillMaxSize().padding(pagePadding), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
         item {
-            PageHeader("Calculation rules", "Only active rules are applied to new records")
+            PageHeader("Calculation rules", "BUY and SELL formulas")
             Spacer(Modifier.height(RateFlowSpacing.medium))
         }
         if (state.calculationRules.isEmpty()) {
-            item { EmptyState(Icons.Outlined.Calculate, "No rules configured", "Restore demonstration configuration in Settings.") }
+            item { EmptyState(Icons.Outlined.Calculate, "No rules configured", "Restore the default configuration in Settings.") }
         } else {
             items(state.calculationRules, key = { it.id }) { rule ->
                 RuleListItem(rule, selectedId == rule.id) { onSelect(rule.id) }
             }
+        }
         }
     }
 }
@@ -103,8 +112,9 @@ private fun RuleListItem(rule: CalculationRuleDefinition, selected: Boolean, onC
         elevation = CardDefaults.cardElevation(0.dp),
     ) {
         Column(Modifier.padding(RateFlowSpacing.medium)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(rule.name, style = MaterialTheme.typography.titleMedium)
+            Text(rule.name, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            WrappingRow {
                 StatusBadge(rule.transactionType.name, if (rule.transactionType == TransactionType.BUY) StatusTone.SUCCESS else StatusTone.INFORMATION)
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
@@ -119,6 +129,7 @@ private fun RuleEditor(
     onSave: (CalculationRuleDefinition, String, Int, String, Boolean) -> Unit,
     modifier: Modifier,
     includeHeader: Boolean = true,
+    onBack: (() -> Unit)? = null,
 ) {
     if (rule == null) {
         EmptyState(Icons.Outlined.Calculate, "Select a rule", "Choose a rule to inspect and test it.", modifier)
@@ -144,19 +155,28 @@ private fun RuleEditor(
             .toPlainString()
     }.getOrNull()
 
-    Column(modifier.padding(RateFlowSpacing.large), verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
+        ) {
         if (includeHeader) {
-            PageHeader(
-                rule.name,
-                "Rule version ${rule.version}",
-                trailing = {
-                    if (demonstrationOnly) {
-                        StatusBadge("DEMONSTRATION", StatusTone.WARNING)
-                    } else {
-                        StatusBadge("PRODUCTION", StatusTone.SUCCESS)
-                    }
-                },
-            )
+            if (onBack != null) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to rules") }
+                    Text(rule.name, style = MaterialTheme.typography.headlineMedium)
+                }
+                StatusBadge(if (demonstrationOnly) "TEST-ONLY" else "PRODUCTION", if (demonstrationOnly) StatusTone.WARNING else StatusTone.SUCCESS)
+            } else {
+                PageHeader(
+                    rule.name,
+                    "Version ${rule.version}",
+                    trailing = {
+                        StatusBadge(if (demonstrationOnly) "TEST-ONLY" else "PRODUCTION", if (demonstrationOnly) StatusTone.WARNING else StatusTone.SUCCESS)
+                    },
+                )
+            }
         }
         OutlinedTextField(
             value = adjustment,
@@ -175,10 +195,7 @@ private fun RuleEditor(
         }
         Column {
             Text("Rounding mode", style = MaterialTheme.typography.labelLarge)
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
-            ) {
+            WrappingRow {
                 listOf("HALF_UP", "HALF_EVEN", "DOWN", "UP", "FLOOR", "CEILING").forEach { mode ->
                     androidx.compose.material3.FilterChip(
                         selected = roundingMode == mode,
@@ -190,11 +207,8 @@ private fun RuleEditor(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                Text("Demonstration-only rule", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Keep enabled for dry-run/testing behavior. Disable only for client-approved production formulas.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Test-only", style = MaterialTheme.typography.titleMedium)
+                Text("Test-only rules cannot be sent.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = demonstrationOnly, onCheckedChange = { demonstrationOnly = it })
         }
@@ -210,17 +224,23 @@ private fun RuleEditor(
                 LabeledValue("Result", preview ?: "Invalid adjustment")
             }
         }
-        Button(onClick = { onSave(rule, adjustment, precision, roundingMode, demonstrationOnly) }, enabled = preview != null) {
-            Text(if (demonstrationOnly) "Save demonstration rule" else "Save production rule")
+        Button(
+            onClick = { onSave(rule, adjustment, precision, roundingMode, demonstrationOnly) },
+            enabled = preview != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Save rule")
         }
         Text(
             if (demonstrationOnly) {
-                "Demonstration rules remain blocked from WhatsApp handoff."
+                "Test-only rules cannot open WhatsApp."
             } else {
-                "Production rules still require approval queue review before WhatsApp handoff."
+                "Production results still require approval."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(RateFlowSpacing.medium))
+        }
     }
 }

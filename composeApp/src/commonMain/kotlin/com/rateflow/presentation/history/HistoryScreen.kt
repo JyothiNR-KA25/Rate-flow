@@ -2,6 +2,7 @@ package com.rateflow.presentation.history
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +38,10 @@ import com.rateflow.presentation.components.PageHeader
 import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun HistoryScreen(
@@ -55,12 +59,14 @@ fun HistoryScreen(
             (state.historyStatusFilter == null || item.status == state.historyStatusFilter) &&
             (transactionFilter == null || item.transactionType == transactionFilter)
     }
-    LazyColumn(
-        modifier = Modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
-    ) {
+    BoxWithConstraints {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+        ) {
         item {
-            PageHeader("Message history", "Chronological local processing records and failure reasons")
+            PageHeader("History", "Processing results, issues, and corrections")
             Spacer(Modifier.height(RateFlowSpacing.medium))
             SearchField(search, { search = it }, "Search conversation or status", Modifier.fillMaxWidth())
             if (state.historyStatusFilter != null) {
@@ -76,7 +82,7 @@ fun HistoryScreen(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Active status filter: ${state.historyStatusFilter.replace('_', ' ')}",
+                            "Filter: ${state.historyStatusFilter.replace('_', ' ')}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         TextButton(onClick = { onStatusFilterChange(null) }) { Text("Clear") }
@@ -84,7 +90,7 @@ fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(state.historyStatusFilter == null, { onStatusFilterChange(null) }, label = { Text("All statuses") })
                 FilterChip(
                     state.historyStatusFilter == "NEEDS_MANUAL_REVIEW",
@@ -98,7 +104,7 @@ fun HistoryScreen(
                 )
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(transactionFilter == null, { transactionFilter = null }, label = { Text("All") })
                 FilterChip(transactionFilter == TransactionType.BUY, { transactionFilter = TransactionType.BUY }, label = { Text("BUY") })
                 FilterChip(transactionFilter == TransactionType.SELL, { transactionFilter = TransactionType.SELL }, label = { Text("SELL") })
@@ -106,7 +112,7 @@ fun HistoryScreen(
             }
         }
         if (filtered.isEmpty()) {
-            item { EmptyState(Icons.Outlined.History, "No history records", "Run the test console or observe an authorized Android notification.") }
+            item { EmptyState(Icons.Outlined.History, "No history yet", "Processed notifications will appear here.") }
         } else {
             items(filtered, key = { it.notificationId }) { item ->
                 Card(
@@ -116,22 +122,31 @@ fun HistoryScreen(
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
                     Column(Modifier.padding(RateFlowSpacing.medium)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    formatEpochMillisForDisplay(item.receivedAtEpochMillis),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                        Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            formatEpochMillisForDisplay(item.receivedAtEpochMillis),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(RateFlowSpacing.small))
+                        WrappingRow {
                             StatusBadge(item.status.replace('_', ' '), statusTone(item.status))
                         }
                         Spacer(Modifier.height(RateFlowSpacing.medium))
-                        Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
-                            LabeledValue("Type", item.transactionType.name, Modifier.weight(1f))
-                            LabeledValue("Source rate", item.originalRate ?: "Unavailable", Modifier.weight(1f))
-                            LabeledValue("Adjusted rate", item.calculatedRate ?: "Not calculated", Modifier.weight(1f))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth < RateFlowBreakpoints.compact) {
+                                Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                                    LabeledValue("Type", item.transactionType.name)
+                                    LabeledValue("Source rate", item.originalRate ?: "Unavailable")
+                                    LabeledValue("Adjusted rate", item.calculatedRate ?: "Not calculated")
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
+                                    LabeledValue("Type", item.transactionType.name, Modifier.weight(1f))
+                                    LabeledValue("Source rate", item.originalRate ?: "Unavailable", Modifier.weight(1f))
+                                    LabeledValue("Adjusted rate", item.calculatedRate ?: "Not calculated", Modifier.weight(1f))
+                                }
+                            }
                         }
                         if (item.issueMessages.isNotBlank()) {
                             Spacer(Modifier.height(RateFlowSpacing.medium))
@@ -144,7 +159,7 @@ fun HistoryScreen(
                             Spacer(Modifier.height(RateFlowSpacing.medium))
                             Text("Manual reprocess", style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(RateFlowSpacing.small))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            WrappingRow {
                                 FilterChip(
                                     selectedOverride == null,
                                     { overrides = overrides + (item.notificationId to null) },
@@ -162,42 +177,42 @@ fun HistoryScreen(
                                 )
                             }
                             Spacer(Modifier.height(RateFlowSpacing.small))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                                 OutlinedTextField(
                                     value = correctedFts,
                                     onValueChange = { value -> ftsCorrections = ftsCorrections + (item.notificationId to value) },
                                     label = { Text("Corrected FTS") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 OutlinedTextField(
                                     value = correctedGsRate,
                                     onValueChange = { value -> gsRateCorrections = gsRateCorrections + (item.notificationId to value) },
                                     label = { Text("Corrected G/S Rate") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             Spacer(Modifier.height(RateFlowSpacing.small))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
-                                Button(
-                                    onClick = { onReprocess(item.notificationId, selectedOverride, correctedFts, correctedGsRate) },
-                                    enabled = !item.contentRetained.isNullOrBlank() || correctedFts.isNotBlank() || correctedGsRate.isNotBlank(),
-                                ) {
-                                    Text("Reprocess")
-                                }
-                                if (item.contentRetained.isNullOrBlank()) {
-                                    Text(
-                                        "Raw content unavailable; corrected values will be audited.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            Button(
+                                onClick = { onReprocess(item.notificationId, selectedOverride, correctedFts, correctedGsRate) },
+                                enabled = !item.contentRetained.isNullOrBlank() || correctedFts.isNotBlank() || correctedGsRate.isNotBlank(),
+                            ) {
+                                Text("Reprocess")
+                            }
+                            if (item.contentRetained.isNullOrBlank()) {
+                                Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                                Text(
+                                    "Enter corrected values to reprocess this item.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 }

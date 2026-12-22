@@ -1,7 +1,10 @@
 package com.rateflow.presentation.onboarding
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -29,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rateflow.presentation.RateFlowUiState
+import com.rateflow.presentation.components.WrappingRow
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun OnboardingScreen(
@@ -38,8 +44,16 @@ fun OnboardingScreen(
     onRefreshStatus: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().padding(RateFlowSpacing.large), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 720.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(pagePadding),
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.primary,
                 shape = MaterialTheme.shapes.medium,
@@ -54,16 +68,16 @@ fun OnboardingScreen(
             Spacer(Modifier.height(RateFlowSpacing.large))
             Text("RateFlow", style = MaterialTheme.typography.displaySmall)
             Text(
-                "Local approval workflow for newly generated rate messages",
+                "Review generated rate messages before sending",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(RateFlowSpacing.xLarge))
-            OnboardingPoint(Icons.Outlined.NotificationsActive, "Observe selected conversations", "Android reads only available WhatsApp notification metadata after you grant access.")
+            OnboardingPoint(Icons.Outlined.NotificationsActive, "Read selected notifications", "Choose which WhatsApp sources RateFlow may process.")
             HorizontalDivider(Modifier.padding(vertical = RateFlowSpacing.medium))
-            OnboardingPoint(Icons.Outlined.VerifiedUser, "Review every generated message", "Nothing is approved automatically, and demonstration records can never be handed to WhatsApp.")
+            OnboardingPoint(Icons.Outlined.VerifiedUser, "Approve every message", "Nothing opens in WhatsApp without your review.")
             HorizontalDivider(Modifier.padding(vertical = RateFlowSpacing.medium))
-            OnboardingPoint(Icons.Outlined.Lock, "Keep processing local", "No backend, cloud synchronization, telemetry, or external AI service is used.")
+            OnboardingPoint(Icons.Outlined.Lock, "Keep data local", "No cloud service, analytics, or external AI.")
             Spacer(Modifier.height(RateFlowSpacing.xLarge))
 
             if (state.platformCapabilities.supportsNotificationAccess) {
@@ -71,16 +85,16 @@ fun OnboardingScreen(
                     if (state.platformCapabilities.notificationAccessGranted) {
                         "Notification access granted"
                     } else {
-                        "Notification access is required for Android monitoring"
+                        "Notification access is required"
                     },
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(RateFlowSpacing.small))
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                WrappingRow {
                     if (!state.platformCapabilities.notificationAccessGranted) {
-                        Button(onClick = onOpenNotificationSettings) { Text("Grant notification access") }
+                        Button(onClick = onOpenNotificationSettings) { Text("Open access settings") }
                     }
-                    OutlinedButton(onClick = onRefreshStatus) { Text("Refresh status") }
+                    OutlinedButton(onClick = onRefreshStatus) { Text("Refresh") }
                 }
                 Spacer(Modifier.height(RateFlowSpacing.large))
             } else {
@@ -99,6 +113,7 @@ fun OnboardingScreen(
                 Text("Continue to RateFlow")
             }
         }
+        }
     }
 }
 
@@ -106,7 +121,7 @@ fun OnboardingScreen(
 private fun OnboardingPoint(icon: ImageVector, title: String, detail: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium), verticalAlignment = Alignment.Top) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(RateFlowSpacing.xSmall))
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

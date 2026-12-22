@@ -31,6 +31,9 @@ flowchart LR
 - StateFlow-based `RateFlowStore`
 - Responsive shared Compose screens and navigation
 - Desktop sidebar/master-detail and mobile bottom navigation/list-detail patterns
+- Shared compact/medium/navigation/split-pane breakpoints and adaptive page spacing
+- Wrapping choice/action groups replace nested horizontal scrolling on phones
+- Scroll-safe dialogs, safe system-bar insets, and focused mobile editor routes
 - No direct SQL, notification, or intent calls
 
 ### Application and workflow

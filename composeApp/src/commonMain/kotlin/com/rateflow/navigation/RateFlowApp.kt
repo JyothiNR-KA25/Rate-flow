@@ -83,6 +83,13 @@ private val navigationEntries = listOf(
     NavigationEntry(AppDestination.SETTINGS, Icons.Outlined.Settings),
 )
 
+private val mobileNavigationLabels = mapOf(
+    AppDestination.DASHBOARD to "Home",
+    AppDestination.CONVERSATIONS to "Sources",
+    AppDestination.APPROVALS to "Review",
+    AppDestination.TEST_CONSOLE to "Test",
+)
+
 @Composable
 fun RateFlowApp(store: RateFlowStore) {
     val state by store.state.collectAsStateWithLifecycle()
@@ -169,7 +176,7 @@ private fun MobileShell(state: RateFlowUiState, store: RateFlowStore, snackbar: 
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text(state.destination.label) },
+                title = { Text("RateFlow") },
                 actions = {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = "More destinations")
@@ -197,7 +204,7 @@ private fun MobileShell(state: RateFlowUiState, store: RateFlowStore, snackbar: 
                         selected = state.destination == entry.destination,
                         onClick = { store.navigate(entry.destination) },
                         icon = { Icon(entry.icon, contentDescription = entry.destination.label) },
-                        label = { Text(entry.destination.label.substringBefore(' ')) },
+                        label = { Text(mobileNavigationLabels[entry.destination] ?: entry.destination.label) },
                     )
                 }
             }

@@ -10,21 +10,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rateflow.presentation.ThemePreference
 
-val DeepTeal = Color(0xFF006B5E)
-val TealContainer = Color(0xFF9EF2DF)
-val InformationBlue = Color(0xFF2C64B7)
-val SuccessGreen = Color(0xFF297A45)
-val WarningAmber = Color(0xFF9C6500)
+val DeepTeal = Color(0xFF00685B)
+val TealContainer = Color(0xFFCDEBE3)
+val InformationBlue = Color(0xFF365F91)
+val SuccessGreen = Color(0xFF247346)
+val WarningAmber = Color(0xFF8A5A00)
 val ErrorRed = Color(0xFFBA1A1A)
 val Slate900 = Color(0xFF18201E)
 val Slate700 = Color(0xFF3F4946)
-val Slate100 = Color(0xFFE7EEEB)
-val CanvasLight = Color(0xFFF7FAF9)
+val Slate100 = Color(0xFFE8EFEC)
+val CanvasLight = Color(0xFFF4F8F6)
 val CanvasDark = Color(0xFF101513)
 
 private val LightColors = lightColorScheme(
@@ -88,9 +89,23 @@ private val RateFlowShapes = Shapes(
 object RateFlowSpacing {
     val xSmall = 4.dp
     val small = 8.dp
-    val medium = 16.dp
-    val large = 24.dp
-    val xLarge = 32.dp
+    val medium = 14.dp
+    val large = 20.dp
+    val xLarge = 28.dp
+}
+
+object RateFlowBreakpoints {
+    val compact = 480.dp
+    val medium = 600.dp
+    val navigation = 840.dp
+    val splitPane = 980.dp
+    val wide = 1_200.dp
+}
+
+fun rateFlowPagePadding(maxWidth: Dp): Dp = when {
+    maxWidth < RateFlowBreakpoints.compact -> 16.dp
+    maxWidth < RateFlowBreakpoints.navigation -> 20.dp
+    else -> 24.dp
 }
 
 @Composable

@@ -90,8 +90,8 @@ android {
         applicationId = "com.rateflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.1"
+        versionCode = 7
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -143,7 +143,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "RateFlow"
-            packageVersion = "0.2.1"
+            packageVersion = "0.3.0"
             description = "Local-first rate message approval workflow"
             vendor = "RateFlow"
             windows {

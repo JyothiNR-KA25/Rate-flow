@@ -2,6 +2,7 @@ package com.rateflow.presentation.destinations
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,10 +37,13 @@ import com.rateflow.domain.model.ConversationType
 import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun DestinationsScreen(
@@ -55,14 +59,16 @@ fun DestinationsScreen(
             (filter == null || destination.type == filter)
     }
 
-    LazyColumn(
-        modifier = Modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
-    ) {
+    BoxWithConstraints {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium),
+        ) {
         item {
             PageHeader(
-                title = "Destination conversations",
-                subtitle = "Configure target chats for generated messages. User verification in WhatsApp is still mandatory.",
+                title = "Destinations",
+                subtitle = "Choose intended chats for reviewed messages.",
                 trailing = {
                     Button(onClick = { showAddDialog = true }) {
                         Icon(Icons.Outlined.Add, contentDescription = null)
@@ -75,7 +81,7 @@ fun DestinationsScreen(
             SearchField(search, { search = it }, "Search destinations", Modifier.fillMaxWidth())
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All") })
                 FilterChip(selected = filter == ConversationType.GROUP, onClick = { filter = ConversationType.GROUP }, label = { Text("Groups") })
                 FilterChip(selected = filter == ConversationType.INDIVIDUAL, onClick = { filter = ConversationType.INDIVIDUAL }, label = { Text("Individuals") })
@@ -86,7 +92,7 @@ fun DestinationsScreen(
                 EmptyState(
                     Icons.AutoMirrored.Outlined.Chat,
                     "No destinations configured",
-                    "Add one or more destinations. The user must verify recipient in WhatsApp before sending.",
+                    "Add a destination to continue processing.",
                 )
             }
         } else {
@@ -107,7 +113,7 @@ fun DestinationsScreen(
                             Spacer(Modifier.height(RateFlowSpacing.xSmall))
                             Text(destination.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(RateFlowSpacing.xSmall))
-                            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            WrappingRow {
                                 StatusBadge(destination.type.name, StatusTone.NEUTRAL)
                                 StatusBadge(
                                     if (destination.isActive) "ACTIVE" else "INACTIVE",
@@ -122,6 +128,7 @@ fun DestinationsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -148,11 +155,11 @@ private fun AddDestinationDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add destination") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.medium)) {
-                Text("Use a clear label and verify recipient manually in WhatsApp before each send.")
-                OutlinedTextField(label, { label = it }, label = { Text("Destination label") }, singleLine = true)
-                OutlinedTextField(displayName, { displayName = it }, label = { Text("WhatsApp display name") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            ScrollableDialogContent {
+                Text("Use a short label. You will still verify the recipient in WhatsApp.")
+                OutlinedTextField(label, { label = it }, label = { Text("Label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(displayName, { displayName = it }, label = { Text("WhatsApp name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                WrappingRow {
                     FilterChip(selected = type == ConversationType.GROUP, onClick = { type = ConversationType.GROUP }, label = { Text("Group") })
                     FilterChip(selected = type == ConversationType.INDIVIDUAL, onClick = { type = ConversationType.INDIVIDUAL }, label = { Text("Individual") })
                 }

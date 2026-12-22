@@ -53,11 +53,15 @@ import com.rateflow.presentation.RateFlowUiState
 import com.rateflow.presentation.components.EmptyState
 import com.rateflow.presentation.components.LabeledValue
 import com.rateflow.presentation.components.PageHeader
+import com.rateflow.presentation.components.ScrollableDialogContent
 import com.rateflow.presentation.components.SearchField
 import com.rateflow.presentation.components.SectionHeader
 import com.rateflow.presentation.components.StatusBadge
 import com.rateflow.presentation.components.StatusTone
+import com.rateflow.presentation.components.WrappingRow
+import com.rateflow.theme.RateFlowBreakpoints
 import com.rateflow.theme.RateFlowSpacing
+import com.rateflow.theme.rateFlowPagePadding
 
 @Composable
 fun ApprovalQueueScreen(
@@ -82,7 +86,7 @@ fun ApprovalQueueScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 980.dp
+        val wide = maxWidth >= RateFlowBreakpoints.splitPane
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 ApprovalList(
@@ -95,7 +99,7 @@ fun ApprovalQueueScreen(
                     transactionFilter,
                     { transactionFilter = it },
                     onSelect,
-                    Modifier.width(420.dp).fillMaxHeight(),
+                    Modifier.width(380.dp).fillMaxHeight(),
                 )
                 HorizontalDivider(Modifier.fillMaxHeight().width(1.dp))
                 ApprovalDetail(selected, state, onApprove, onReject, onPrepare, onConfirmSent, onEditGeneratedMessage, onSelectDestination, Modifier.weight(1f))
@@ -146,14 +150,16 @@ private fun ApprovalList(
     onSelect: (String) -> Unit,
     modifier: Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
-    ) {
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
+        ) {
         item {
-            PageHeader("Approval queue", "${state.dashboard.pendingApprovals} pending review")
+            PageHeader("Review", "${state.dashboard.pendingApprovals} pending")
             Spacer(Modifier.height(RateFlowSpacing.medium))
-            SearchField(search, onSearch, "Search source or generated text", Modifier.fillMaxWidth())
+            SearchField(search, onSearch, "Search approvals", Modifier.fillMaxWidth())
             if (statusFilter != null) {
                 Spacer(Modifier.height(RateFlowSpacing.small))
                 Surface(
@@ -167,7 +173,7 @@ private fun ApprovalList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Active status filter: ${statusFilter.name.replace('_', ' ')}",
+                            "Filter: ${statusFilter.name.replace('_', ' ')}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         TextButton(onClick = { onStatusFilter(null) }) { Text("Clear") }
@@ -175,7 +181,7 @@ private fun ApprovalList(
                 }
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(statusFilter == null, { onStatusFilter(null) }, label = { Text("All") })
                 FilterChip(statusFilter == ApprovalStatus.PENDING_APPROVAL, { onStatusFilter(ApprovalStatus.PENDING_APPROVAL) }, label = { Text("Pending") })
                 FilterChip(
@@ -185,7 +191,7 @@ private fun ApprovalList(
                 )
                 FilterChip(statusFilter == ApprovalStatus.APPROVED, { onStatusFilter(ApprovalStatus.APPROVED) }, label = { Text("Approved") })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(transactionFilter == null, { onTransactionFilter(null) }, label = { Text("Any type") })
                 FilterChip(transactionFilter == TransactionType.BUY, { onTransactionFilter(TransactionType.BUY) }, label = { Text("BUY") })
                 FilterChip(transactionFilter == TransactionType.SELL, { onTransactionFilter(TransactionType.SELL) }, label = { Text("SELL") })
@@ -193,7 +199,7 @@ private fun ApprovalList(
             Spacer(Modifier.height(RateFlowSpacing.small))
         }
         if (items.isEmpty()) {
-            item { EmptyState(Icons.Outlined.PendingActions, "No matching approvals", "Generated records will appear here after successful processing.") }
+            item { EmptyState(Icons.Outlined.PendingActions, "No approvals", "Processed messages ready for review will appear here.") }
         } else {
             items(items, key = { it.approvalId }) { item ->
                 Card(
@@ -206,8 +212,9 @@ private fun ApprovalList(
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
                     Column(Modifier.padding(RateFlowSpacing.medium)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
+                        Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(RateFlowSpacing.xSmall))
+                        WrappingRow {
                             StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
                         }
                         Spacer(Modifier.height(RateFlowSpacing.small))
@@ -216,6 +223,7 @@ private fun ApprovalList(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -239,10 +247,12 @@ private fun ApprovalDetail(
         EmptyState(Icons.Outlined.PendingActions, "Select an approval", "Choose a generated message to inspect its complete processing record.", modifier)
         return
     }
-    LazyColumn(
-        modifier = modifier.padding(RateFlowSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
-    ) {
+    BoxWithConstraints(modifier) {
+        val pagePadding = rateFlowPagePadding(maxWidth)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pagePadding),
+            verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.large),
+        ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
@@ -250,22 +260,25 @@ private fun ApprovalDetail(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(item.sourceConversation, style = MaterialTheme.typography.headlineMedium)
-                    Text("Generated message review", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "Created ${formatEpochMillisForDisplay(item.createdAtEpochMillis)} • Updated ${formatEpochMillisForDisplay(item.updatedAtEpochMillis)}",
+                        "Updated ${formatEpochMillisForDisplay(item.updatedAtEpochMillis)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
             }
+            Spacer(Modifier.height(RateFlowSpacing.small))
+            StatusBadge(item.status.name.replace('_', ' '), statusTone(item.status))
         }
         if (item.isDemonstration) {
             item {
                 Surface(color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(RateFlowSpacing.medium), horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
                         Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                        Text("This record uses restricted configuration and requires rule/template review before handoff.")
+                        Text(
+                            "Restricted configuration. Review its rule and template before sending.",
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -273,10 +286,20 @@ private fun ApprovalDetail(
         item {
             SectionHeader("Extracted data")
             Spacer(Modifier.height(RateFlowSpacing.medium))
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
-                LabeledValue("Transaction", item.transactionType.name, Modifier.weight(1f))
-                LabeledValue("FTS", item.ftsValue ?: "Missing", Modifier.weight(1f))
-                LabeledValue("G/S Rate", item.gsRateValue ?: "Missing", Modifier.weight(1f))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < RateFlowBreakpoints.compact) {
+                    Column(verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                        LabeledValue("Transaction", item.transactionType.name)
+                        LabeledValue("FTS", item.ftsValue ?: "Missing")
+                        LabeledValue("G/S Rate", item.gsRateValue ?: "Missing")
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.large)) {
+                        LabeledValue("Transaction", item.transactionType.name, Modifier.weight(1f))
+                        LabeledValue("FTS", item.ftsValue ?: "Missing", Modifier.weight(1f))
+                        LabeledValue("G/S Rate", item.gsRateValue ?: "Missing", Modifier.weight(1f))
+                    }
+                }
             }
         }
         item {
@@ -293,7 +316,7 @@ private fun ApprovalDetail(
             LabeledValue("Destination", item.destinationLabel ?: "Unresolved destination")
             Spacer(Modifier.height(RateFlowSpacing.small))
             Text("Select destination", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 FilterChip(
                     selected = item.destinationConversationId == null,
                     onClick = { onSelectDestination(null) },
@@ -339,7 +362,7 @@ private fun ApprovalDetail(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+            WrappingRow {
                 Button(
                     onClick = onApprove,
                     enabled = item.status in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.NEEDS_MANUAL_REVIEW),
@@ -377,13 +400,24 @@ private fun ApprovalDetail(
                 Text(state.platformCapabilities.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        }
     }
     if (showRejectDialog) {
         var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showRejectDialog = false },
             title = { Text("Reject generated message") },
-            text = { OutlinedTextField(reason, { reason = it }, label = { Text("Reason") }, minLines = 2) },
+            text = {
+                ScrollableDialogContent {
+                    OutlinedTextField(
+                        reason,
+                        { reason = it },
+                        label = { Text("Reason") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
             confirmButton = {
                 Button(onClick = { onReject(reason); showRejectDialog = false }, enabled = reason.isNotBlank()) { Text("Reject") }
             },
@@ -396,19 +430,22 @@ private fun ApprovalDetail(
             onDismissRequest = { showEditDialog = false },
             title = { Text("Edit generated message") },
             text = {
-                OutlinedTextField(
-                    value = editedContent,
-                    onValueChange = { editedContent = it },
-                    label = { Text("Generated message") },
-                    minLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                ScrollableDialogContent {
+                    Text("Saving requires approval again.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = editedContent,
+                        onValueChange = { editedContent = it },
+                        label = { Text("Generated message") },
+                        minLines = 5,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = { onEditGeneratedMessage(editedContent); showEditDialog = false },
                     enabled = editedContent.isNotBlank() && editedContent != item.generatedMessage,
-                ) { Text("Save and require approval") }
+                ) { Text("Save changes") }
             },
             dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Cancel") } },
         )
