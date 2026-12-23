@@ -12,7 +12,7 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **53 passed, 0 failed, 0 skipped**.
+Result: **54 passed, 0 failed, 0 skipped**.
 
 - Business logic and formatting: 16
 - Approval and sending safety: 4
@@ -23,6 +23,7 @@ Result: **53 passed, 0 failed, 0 skipped**.
 - SQLDelight persistence, encryption boundary, retention, cleanup, and migration: 8
 - Encrypted backup/restore: 2
 - Wrong-passphrase store feedback: 1
+- Local-data reset and required-default restoration: 1
 - Windows platform capabilities: 1
 
 ### Android JVM target
@@ -144,32 +145,34 @@ Version `0.3.2` (version code 9) adds the premium semantic palette, friendly wor
 
 Version `0.3.3` (version code 10) completes backup-picker result delivery after RateFlow returns to the foreground and keeps export/restore feedback visible in Settings. Wrong-passphrase failures now use a clear, persistent message.
 
+Version `0.3.4` (version code 11) restores the required built-in BUY/SELL rules and templates immediately after local user data is deleted. Sources, destinations, history, approvals, and user configuration remain deleted.
+
 ## Verified artifacts
 
 ### Android debug APK
 
- Path: `dist\RateFlow-0.3.3-debug.apk`
- Size: 18,497,010 bytes
- Version: `0.3.3` (code 10)
- APK v2 signature: verified
- SHA-256: `9947B138726BF7118A20EB0625996362E2B381547F56336786DB3FF781B4A21D`
- Downloads ZIP: `RateFlow-App-0.3.3.zip`, 17,976,193 bytes, SHA-256 `FDD309452D8FD149A3E3B1417B33D8061BA99B509C6E4256CD7A11EF62C30362`
+- Path: `dist\RateFlow-0.3.4-debug.apk`
+- Size: 18,497,014 bytes
+- Version: `0.3.4` (code 11)
+- APK v2 signature: verified
+- SHA-256: `FEE7230B30F75F56CDB4E7ECEFFC0983E386A606031C19024F23330748AA4DE5`
+- Downloads ZIP: `RateFlow-App-0.3.4.zip`, 17,976,434 bytes, SHA-256 `E83616601EDDF65D3C8F216094286169436650983EC537DF16922D880D7FE3A5`
 
 ### Windows MSI
 
- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.3.msi`
- Size: 111,929,177 bytes
- SHA-256: `2F541B50A9568334455C9381ABC896E9E7D187A67C4737B43DCF3D2A97FACB83`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.4.msi`
+- Size: 111,929,178 bytes
+- SHA-256: `373949DF4546730F60459A52BD3BADB6C36B80233F410FC969BA83B4D45FF517`
 
 ### Windows EXE
 
- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.3.exe`
- Size: 112,612,864 bytes
- SHA-256: `A6F567F49F04219525C5987084E77535224B4D7A4691A1A561B2FCAD412595B1`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.4.exe`
+- Size: 112,612,864 bytes
+- SHA-256: `9560705C98BCFF5D7734488D286683815DDC5EE59CEB1089B670C82F74345D7`
 
 ## Tests not executed
 
-- Final 0.3.3 wrong-passphrase and successful-restore feedback on the physical device
+- Final 0.3.4 clear-data/default-restoration plus backup feedback on the physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -179,7 +182,7 @@ Version `0.3.3` (version code 10) completes backup-picker result delivery after 
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.3 backup-feedback verification remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.4 reset and backup-feedback verification remains external.
 
 ## Remaining risk
 

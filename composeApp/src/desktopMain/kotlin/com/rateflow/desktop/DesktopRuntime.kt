@@ -86,7 +86,7 @@ internal class DesktopPlatformServices : PlatformServices {
 
     override fun capabilities(): PlatformCapabilities = PlatformCapabilities(
         platformName = "Windows desktop",
-        applicationVersion = "0.3.3",
+        applicationVersion = "0.3.4",
         supportsNotificationAccess = false,
         notificationAccessGranted = false,
         notificationListenerConnected = false,

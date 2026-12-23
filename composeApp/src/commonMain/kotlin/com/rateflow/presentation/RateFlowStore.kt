@@ -559,13 +559,19 @@ class RateFlowStore(
     }
 
     fun clearLocalData() = launchAction {
+        val now = platformServices.nowEpochMillis()
         repository.clearLocalData()
+        repository.seedDefaultConfiguration(now)
         _state.update {
             RateFlowUiState(
+                isBusy = true,
                 showOnboarding = false,
                 platformCapabilities = platformServices.capabilities(),
-                noticeMessage = "Local RateFlow data was deleted.",
             )
+        }
+        refreshData()
+        _state.update {
+            it.copy(noticeMessage = "Local user data was deleted. Required BUY/SELL defaults were restored.")
         }
     }
 

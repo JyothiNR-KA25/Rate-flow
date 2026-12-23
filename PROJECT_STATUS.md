@@ -4,7 +4,7 @@ Last updated: 2026-12-23
 
 ## Current phase
 
-Phase 12 - Requirements implementation complete; final 0.3.3 physical backup-feedback and release-signing validation pending
+Phase 12 - Requirements implementation complete; final 0.3.4 physical reset/backup-feedback and release-signing validation pending
 
 ## Verified environment
 
@@ -55,6 +55,8 @@ Phase 12 - Requirements implementation complete; final 0.3.3 physical backup-fee
 - Added legacy flagged-configuration deactivation and backup rejection safeguards.
 - Fixed Android backup-result timing and added persistent, readable backup feedback in Settings.
 - Added a store regression test for wrong-passphrase restore feedback.
+- Fixed local-data deletion so required BUY/SELL rules and templates are restored immediately while user sources and destinations remain deleted.
+- Added store regression coverage for post-deletion defaults and user-configuration removal.
 
 ## Concise implementation plan
 
@@ -72,7 +74,7 @@ Phase 12 - Requirements implementation complete; final 0.3.3 physical backup-fee
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 53 passed, 0 failed
+- Automated desktop/common tests: 54 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
@@ -82,14 +84,14 @@ Phase 12 - Requirements implementation complete; final 0.3.3 physical backup-fee
 
 ## Current blockers
 
-- Final 0.3.3 wrong-passphrase and successful-restore feedback regression requires user action on the authorized device.
+- Final 0.3.4 clear-data/default-restoration and backup-feedback regression requires user action on the authorized device.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.3-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.3.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.3.exe`
+- Android debug APK: `dist/RateFlow-0.3.4-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.4.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.4.exe`
 
 ## Decisions
 
