@@ -4,7 +4,7 @@ Last updated: 2026-12-23
 
 ## Current phase
 
-Phase 12 - Requirements implementation complete; final 0.3.4 physical reset/backup-feedback and release-signing validation pending
+Phase 12 - Requirements implementation complete; final 0.3.5 physical light-theme/reset/backup validation pending
 
 ## Verified environment
 
@@ -57,6 +57,8 @@ Phase 12 - Requirements implementation complete; final 0.3.4 physical reset/back
 - Added a store regression test for wrong-passphrase restore feedback.
 - Fixed local-data deletion so required BUY/SELL rules and templates are restored immediately while user sources and destinations remain deleted.
 - Added store regression coverage for post-deletion defaults and user-configuration removal.
+- Made the shared white/light palette the default on Android and Windows instead of inheriting operating-system dark mode.
+- Disabled Android automatic force-dark rendering and kept light system-bar icon contrast explicit.
 
 ## Concise implementation plan
 
@@ -84,14 +86,14 @@ Phase 12 - Requirements implementation complete; final 0.3.4 physical reset/back
 
 ## Current blockers
 
-- Final 0.3.4 clear-data/default-restoration and backup-feedback regression requires user action on the authorized device.
+- Final 0.3.5 light-theme, clear-data/default-restoration, and backup-feedback regression requires user action on the authorized device.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.4-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.4.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.4.exe`
+- Android debug APK: `dist/RateFlow-0.3.5-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.5.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.5.exe`
 
 ## Decisions
 

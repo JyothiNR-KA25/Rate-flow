@@ -34,7 +34,7 @@ flowchart LR
 - Shared compact/medium/navigation/split-pane breakpoints and adaptive page spacing
 - Wrapping choice/action groups replace nested horizontal scrolling on phones
 - Scroll-safe dialogs, safe system-bar insets, and focused mobile editor routes
-- Shared emerald, navy, gold, burgundy, and neutral surface roles provide consistent accessible semantics in light/dark modes
+- Shared emerald, navy, gold, burgundy, and neutral surface roles provide consistent accessible semantics with a white/light default independent of operating-system dark mode
 - No direct SQL, notification, or intent calls
 
 ### Application and workflow

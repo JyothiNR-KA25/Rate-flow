@@ -147,32 +147,36 @@ Version `0.3.3` (version code 10) completes backup-picker result delivery after 
 
 Version `0.3.4` (version code 11) restores the required built-in BUY/SELL rules and templates immediately after local user data is deleted. Sources, destinations, history, approvals, and user configuration remain deleted.
 
+Version `0.3.5` (version code 12) makes the shared white/light palette the default on Android and Windows and disables Android automatic force-dark rendering.
+
+The Android 15 emulator was switched to operating-system night mode; RateFlow still rendered the light canvas, dark text, teal controls, and light system bars. All six instrumentation tests also passed in that mode.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.3.4-debug.apk`
-- Size: 18,497,014 bytes
-- Version: `0.3.4` (code 11)
+- Path: `dist\RateFlow-0.3.5-debug.apk`
+- Size: 18,497,034 bytes
+- Version: `0.3.5` (code 12)
 - APK v2 signature: verified
-- SHA-256: `FEE7230B30F75F56CDB4E7ECEFFC0983E386A606031C19024F23330748AA4DE5`
-- Downloads ZIP: `RateFlow-App-0.3.4.zip`, 17,976,434 bytes, SHA-256 `E83616601EDDF65D3C8F216094286169436650983EC537DF16922D880D7FE3A5`
+- SHA-256: `227A4FDC7043E18F702BDE73B78AD7F647DCD0AB05748E9F1BAF4267EFE37EC8`
+- Downloads ZIP: `RateFlow-App-0.3.5.zip`, 17,976,508 bytes, SHA-256 `E8F49DF278B2391F4C5CEE565CA4B1F7799CDDD37D865777E05A05FA616BD9F7`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.4.msi`
-- Size: 111,929,178 bytes
-- SHA-256: `373949DF4546730F60459A52BD3BADB6C36B80233F410FC969BA83B4D45FF517`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.5.msi`
+- Size: 111,929,177 bytes
+- SHA-256: `6EB4D132CE46243B4D9EF1237644F5BB53B5310A406CEC4CAEE684F6180D11C6`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.4.exe`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.5.exe`
 - Size: 112,612,864 bytes
-- SHA-256: `9560705C98BCFF5D7734488D286683815DDC5EE59CEB1089B670C82F74345D7`
+- SHA-256: `12475C41B21BC20ACA996E6E4C99176A067148CC4E7C05627A9D4F6DE8AD46BA`
 
 ## Tests not executed
 
-- Final 0.3.4 clear-data/default-restoration plus backup feedback on the physical device
+- Final 0.3.5 white/light theme, clear-data/default-restoration, and backup feedback on the physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -182,7 +186,7 @@ Version `0.3.4` (version code 11) restores the required built-in BUY/SELL rules 
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.4 reset and backup-feedback verification remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.5 light-theme, reset, and backup-feedback verification remains external.
 
 ## Remaining risk
 

@@ -10,7 +10,7 @@ RateFlow requires explicit approval before WhatsApp handoff, blocks original-mes
 
 RateFlow also enforces a single-device and single-WhatsApp-profile binding for notification processing. The first observed Android device ID and WhatsApp package profile are stored locally; mismatches are blocked and surfaced in Settings.
 
-Version 0.3.4 immediately restores the required built-in BUY/SELL calculation rules and templates after local user data is deleted. Version 0.3.3 fixed Android backup-result timing and persistent backup feedback.
+Version 0.3.5 makes the shared white/light theme the application default on Android and Windows, independent of the operating-system dark-mode setting. Version 0.3.4 restored required defaults immediately after local user data deletion.
 
 ## Technology stack
 
@@ -84,7 +84,7 @@ Desktop data is stored in `%APPDATA%\RateFlow\rateflow.db`.
 
 Versioned debug APK:
 
-`dist\RateFlow-0.3.4-debug.apk`
+`dist\RateFlow-0.3.5-debug.apk`
 
 Install it on an authorized USB-connected device:
 
@@ -95,7 +95,7 @@ Install it on an authorized USB-connected device:
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices -l
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.4-debug.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.5-debug.apk"
 ```
 
 5. Open RateFlow and follow onboarding.
@@ -127,8 +127,8 @@ Never commit signing files or passwords. The build rejects partial signing confi
 
 Artifacts:
 
-- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.4.msi`
-- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.4.exe`
+- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.5.msi`
+- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.5.exe`
 
 Compose downloads its pinned WiX 3.11 packaging tool when needed.
 
@@ -144,6 +144,6 @@ The temporary visible name is configured in Android `strings.xml`, desktop windo
 - There is no desktop/mobile synchronization.
 - A WhatsApp handoff means only that generated text was prepared; it does not prove a message was sent.
 - Restored sources, destinations, and automation rules remain disabled until reverified on the target device.
-- Final 0.3.4 clear-data/default-restoration and backup-feedback regression still require an authorized physical Android device; release signing requires private credentials.
+- Final 0.3.5 physical-device light-theme, reset, and backup-feedback regression still requires an authorized Android device; release signing requires private credentials.
 
 See [the requirements](whatsapp_message_automation_requirements_updated%20%283%29.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.

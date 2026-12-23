@@ -1,6 +1,5 @@
 package com.rateflow.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -142,9 +141,12 @@ fun rateFlowPagePadding(maxWidth: Dp): Dp = when {
 }
 
 @Composable
-fun RateFlowTheme(content: @Composable () -> Unit) {
+fun RateFlowTheme(
+    darkTheme: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = RateFlowTypography,
         shapes = RateFlowShapes,
         content = content,
