@@ -10,7 +10,7 @@ RateFlow requires explicit approval before WhatsApp handoff, blocks original-mes
 
 RateFlow also enforces a single-device and single-WhatsApp-profile binding for notification processing. The first observed Android device ID and WhatsApp package profile are stored locally; mismatches are blocked and surfaced in Settings.
 
-Version 0.3.2 completes the production polish with a shared emerald/navy/gold/burgundy semantic palette, neutral pearl surfaces, friendly status language, explicit correction confirmation, and legacy configuration cleanup. Version 0.3.1 aligned the APK with the controlling requirements and removed out-of-scope controls.
+Version 0.3.3 fixes Android backup-result timing and keeps clear export/restore status visible in Settings after the system file picker closes. Version 0.3.2 completed the production polish and legacy configuration cleanup.
 
 ## Technology stack
 
@@ -84,7 +84,7 @@ Desktop data is stored in `%APPDATA%\RateFlow\rateflow.db`.
 
 Versioned debug APK:
 
-`dist\RateFlow-0.3.2-debug.apk`
+`dist\RateFlow-0.3.3-debug.apk`
 
 Install it on an authorized USB-connected device:
 
@@ -95,7 +95,7 @@ Install it on an authorized USB-connected device:
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices -l
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.2-debug.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.3-debug.apk"
 ```
 
 5. Open RateFlow and follow onboarding.
@@ -127,8 +127,8 @@ Never commit signing files or passwords. The build rejects partial signing confi
 
 Artifacts:
 
-- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.2.msi`
-- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.2.exe`
+- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.3.msi`
+- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.3.exe`
 
 Compose downloads its pinned WiX 3.11 packaging tool when needed.
 
@@ -144,6 +144,6 @@ The temporary visible name is configured in Android `strings.xml`, desktop windo
 - There is no desktop/mobile synchronization.
 - A WhatsApp handoff means only that generated text was prepared; it does not prove a message was sent.
 - Restored sources, destinations, and automation rules remain disabled until reverified on the target device.
-- Final 0.3.2 notification/handoff regression and release-signed installation still require an authorized physical Android device and private signing credentials.
+- Final 0.3.3 backup-feedback regression and release-signed installation still require an authorized physical Android device and private signing credentials.
 
 See [the requirements](whatsapp_message_automation_requirements_updated%20%283%29.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.

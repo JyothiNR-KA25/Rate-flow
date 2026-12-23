@@ -1,10 +1,10 @@
 # RateFlow Project Status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current phase
 
-Phase 12 - Requirements implementation complete; final physical-device and release-signing validation pending
+Phase 12 - Requirements implementation complete; final 0.3.3 physical backup-feedback and release-signing validation pending
 
 ## Verified environment
 
@@ -19,7 +19,7 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Android SDK Platform 35, Build Tools 35.0.0, and ADB 37.0.3: installed
 - Android 15 Pixel 5 emulator: installed as `RateFlow_API_35`
 - System Gradle and Kotlin compiler: not installed; the project will use the Gradle wrapper
-- Connected Android devices and configured emulators: none detected
+- Android 15 emulator `RateFlow_API_35`: installed and verified
 - Kotlin and Gradle VS Code extensions: installed
 
 ## Completed tasks
@@ -53,6 +53,8 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Added upgrade cleanup for legacy manual-test conversations and their processing records.
 - Added premium semantic colors, neutral Material surfaces, friendly statuses, and correction confirmation.
 - Added legacy flagged-configuration deactivation and backup rejection safeguards.
+- Fixed Android backup-result timing and added persistent, readable backup feedback in Settings.
+- Added a store regression test for wrong-passphrase restore feedback.
 
 ## Concise implementation plan
 
@@ -70,24 +72,24 @@ Phase 12 - Requirements implementation complete; final physical-device and relea
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 52 passed, 0 failed
+- Automated desktop/common tests: 53 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
 - Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap
-- Physical-device listener connection and notification persistence: verified on 0.2.0; final 0.3.2 approval/handoff regression pending
+- Physical-device notification, parsing, approval, handoff, correction, rejection, rules, templates, and backup export: passed on 0.3.2
 
 ## Current blockers
 
-- Final 0.3.2 physical-device notification, recipient-selection, and manual-Send regression requires user action and consent.
+- Final 0.3.3 wrong-passphrase and successful-restore feedback regression requires user action on the authorized device.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.2-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.2.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.2.exe`
+- Android debug APK: `dist/RateFlow-0.3.3-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.3.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.3.exe`
 
 ## Decisions
 

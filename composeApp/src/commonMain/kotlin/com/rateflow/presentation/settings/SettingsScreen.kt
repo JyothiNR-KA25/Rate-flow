@@ -245,6 +245,10 @@ fun SettingsScreen(
                     Button(onClick = { backupPassphrase = ""; backupMode = "export" }) { Text("Export backup") }
                     OutlinedButton(onClick = { backupPassphrase = ""; backupMode = "restore" }) { Text("Restore backup") }
                 }
+                state.backupStatusMessage?.let { message ->
+                    Spacer(Modifier.height(RateFlowSpacing.medium))
+                    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         }

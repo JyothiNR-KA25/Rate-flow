@@ -70,6 +70,8 @@ internal object BackupTransferCoordinator {
 }
 
 class BackupTransferActivity : Activity() {
+    private var completion: PlatformTextResult? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         when (intent.getStringExtra(BackupTransferCoordinator.EXTRA_MODE)) {
@@ -137,8 +139,19 @@ class BackupTransferActivity : Activity() {
     }
 
     private fun finishWith(result: PlatformTextResult) {
-        BackupTransferCoordinator.complete(result)
+        completion = result
         finish()
+    }
+
+    override fun onDestroy() {
+        val result = completion ?: if (isFinishing) {
+            PlatformTextResult(false, "Backup operation cancelled.")
+        } else {
+            null
+        }
+        completion = null
+        super.onDestroy()
+        result?.let(BackupTransferCoordinator::complete)
     }
 
     private companion object {

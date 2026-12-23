@@ -83,6 +83,7 @@ data class RateFlowUiState(
     val history: List<HistoryItem> = emptyList(),
     val historyStatusFilter: String? = null,
     val recentActivity: List<ProcessingActivityItem> = emptyList(),
+    val backupStatusMessage: String? = null,
     val noticeMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -569,24 +570,38 @@ class RateFlowStore(
     }
 
     fun exportEncryptedBackup(passphrase: String) = launchAction {
+        _state.update { it.copy(backupStatusMessage = "Preparing encrypted backup...") }
         val now = platformServices.nowEpochMillis()
         val content = backupManager.createEncryptedBackup(passphrase, now)
         val result = platformServices.saveEncryptedBackup("RateFlow-backup-$now.rfbackup", content)
         _state.update {
-            if (result.succeeded) it.copy(noticeMessage = result.message) else it.copy(errorMessage = result.message)
+            if (result.succeeded) {
+                it.copy(backupStatusMessage = result.message, noticeMessage = result.message)
+            } else {
+                it.copy(backupStatusMessage = result.message, errorMessage = result.message)
+            }
         }
     }
 
     fun restoreEncryptedBackup(passphrase: String) = launchAction {
+        _state.update { it.copy(backupStatusMessage = "Choose an encrypted backup file.") }
         val selected = platformServices.openEncryptedBackup()
         if (!selected.succeeded || selected.content == null) {
-            _state.update { it.copy(errorMessage = selected.message) }
+            _state.update { it.copy(backupStatusMessage = selected.message, errorMessage = selected.message) }
             return@launchAction
         }
-        backupManager.restoreEncryptedBackup(selected.content, passphrase, platformServices.nowEpochMillis())
+        val restored = runCatching {
+            backupManager.restoreEncryptedBackup(selected.content, passphrase, platformServices.nowEpochMillis())
+        }
+        if (restored.isFailure) {
+            val message = "Backup could not be restored. Check the passphrase and selected file."
+            _state.update { it.copy(backupStatusMessage = message, errorMessage = message) }
+            return@launchAction
+        }
         refreshData()
+        val message = "Encrypted configuration restored. Sources, destinations, and automation rules remain disabled until reverified."
         _state.update {
-            it.copy(noticeMessage = "Encrypted configuration restored. Sources, destinations, and automation rules remain disabled until reverified.")
+            it.copy(backupStatusMessage = message, noticeMessage = message)
         }
     }
 

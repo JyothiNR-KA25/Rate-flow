@@ -1,6 +1,6 @@
 # RateFlow Test Report
 
-Test date: 2026-12-22
+Test date: 2026-12-23
 
 ## Automated tests executed
 
@@ -12,7 +12,7 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **52 passed, 0 failed, 0 skipped**.
+Result: **53 passed, 0 failed, 0 skipped**.
 
 - Business logic and formatting: 16
 - Approval and sending safety: 4
@@ -22,6 +22,7 @@ Result: **52 passed, 0 failed, 0 skipped**.
 - End-to-end processing workflow: 11
 - SQLDelight persistence, encryption boundary, retention, cleanup, and migration: 8
 - Encrypted backup/restore: 2
+- Wrong-passphrase store feedback: 1
 - Windows platform capabilities: 1
 
 ### Android JVM target
@@ -91,6 +92,7 @@ An ADB/UIAutomator smoke flow also passed:
 - Audited generated-message edits, destination changes, and manual extracted-value corrections
 - Automation source/keyword/AND-OR/restricted-regex/priority/conflict routing
 - Passphrase-encrypted backup/restore and wrong-passphrase rejection
+- Persistent user-readable wrong-passphrase restore feedback
 - Existing plaintext sensitive-value migration and Android Keystore protection
 - Executable SQLDelight v1-to-current snapshot migration
 - Unapproved, incomplete, blank, original-message, and destination-missing handoff blocking
@@ -140,30 +142,34 @@ Version `0.3.1` (version code 8) removes user-visible features outside the contr
 
 Version `0.3.2` (version code 9) adds the premium semantic palette, friendly workflow labels, reprocess confirmation, deterministic parser naming, and safeguards for legacy flagged configuration/backups.
 
+Version `0.3.3` (version code 10) completes backup-picker result delivery after RateFlow returns to the foreground and keeps export/restore feedback visible in Settings. Wrong-passphrase failures now use a clear, persistent message.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.3.2-debug.apk`
-- Size: 18,497,014 bytes
-- Version: `0.3.2` (code 9)
-- SHA-256: `0FE27FC70751776F91DE0D6501369644F182C4E8E9DD612065B7A01B54611F69`
+ Path: `dist\RateFlow-0.3.3-debug.apk`
+ Size: 18,497,010 bytes
+ Version: `0.3.3` (code 10)
+ APK v2 signature: verified
+ SHA-256: `9947B138726BF7118A20EB0625996362E2B381547F56336786DB3FF781B4A21D`
+ Downloads ZIP: `RateFlow-App-0.3.3.zip`, 17,976,193 bytes, SHA-256 `FDD309452D8FD149A3E3B1417B33D8061BA99B509C6E4256CD7A11EF62C30362`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.2.msi`
-- Size: 111,925,081 bytes
-- SHA-256: `D6174B573729423B553F2FA82CDED08C558E1E55519945F850FC8D7372B23CBE`
+ Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.3.msi`
+ Size: 111,929,177 bytes
+ SHA-256: `2F541B50A9568334455C9381ABC896E9E7D187A67C4737B43DCF3D2A97FACB83`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.2.exe`
-- Size: 112,608,768 bytes
-- SHA-256: `3BE44BC9AB6C81B2B4FF38BA2C4F18E723BA69966DB68836F8BBF2C22A39474A`
+ Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.3.exe`
+ Size: 112,612,864 bytes
+ SHA-256: `A6F567F49F04219525C5987084E77535224B4D7A4691A1A561B2FCAD412595B1`
 
 ## Tests not executed
 
-- Final 0.3.2 notification access grant/revocation/reconnection on a physical device
+- Final 0.3.3 wrong-passphrase and successful-restore feedback on the physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -173,7 +179,7 @@ Version `0.3.2` (version code 9) adds the premium semantic palette, friendly wor
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. A physical device connected its RateFlow 0.2.0 listener and persisted a WhatsApp notification; final 0.3.2 approval/handoff regression remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.3 backup-feedback verification remains external.
 
 ## Remaining risk
 

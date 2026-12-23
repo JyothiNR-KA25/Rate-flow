@@ -2,7 +2,7 @@
 
 Controlling requirements: `whatsapp_message_automation_requirements_updated (3).md`
 
-Status date: 2026-12-22
+Status date: 2026-12-23
 
 | Requirement area | Status | Implementation evidence |
 |---|---|---|
@@ -15,7 +15,7 @@ Status date: 2026-12-22
 | Precision, rounding, formatting, bounds | Implemented | Per-rule precision/rounding, grouping preference, automation min/max |
 | Automation rules | Implemented | Source, include/exclude, ANY/ALL, restricted regex, priority/conflict, extraction, calculation, template, destination |
 | Generated message only | Implemented | Structured placeholders, unresolved-variable blocking, canonical original-message forwarding guard |
-| Templates | Implemented | Create/edit/duplicate/version/activate, live preview, required placeholders |
+| Templates | Implemented | Create/edit/version/activate, live preview, required placeholders |
 | Mandatory approval | Implemented | State machine and handoff eligibility policy; no disable switch |
 | Approval corrections | Implemented | Generated text and destination edits invalidate approval; manual extracted-value correction and reprocess are audited |
 | WhatsApp handoff | Implemented | Official ACTION_SEND only; no accessibility, background send, automatic recipient, or automatic Send |
@@ -28,9 +28,9 @@ Status date: 2026-12-22
 | Android/Windows screens | Implemented | Eight required screens: Dashboard, Sources, Destinations, Templates, Automation Rules, Approval, History, Settings; Settings includes calculation precision and rounding |
 | Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
 | Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
-| Final physical-device 0.3.2 regression | External action pending | Requires authorized Android device and WhatsApp account |
+| Final physical-device 0.3.3 backup-feedback regression | External action pending | Requires the authorized Android device and exported backup |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The 0.3.2 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The 0.3.3 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
