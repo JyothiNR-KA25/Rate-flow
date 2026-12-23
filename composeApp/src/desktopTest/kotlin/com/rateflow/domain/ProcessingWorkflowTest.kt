@@ -212,6 +212,45 @@ class ProcessingWorkflowTest {
     }
 
     @Test
+    fun queuesMultipleActiveDestinationsForSelectionDuringReview() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.upsertConversation(
+            MonitoredConversation("rates-team", "Rates Team", ConversationType.GROUP, true, null, null),
+        )
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertDestinationConversation(
+            DestinationConversation("destination-g1", "G1", "Trader Group 1", ConversationType.GROUP, true, null),
+        )
+        repository.upsertDestinationConversation(
+            DestinationConversation("destination-g2", "G2", "Trader Group 2", ConversationType.GROUP, true, null),
+        )
+        val workflow = ProcessingWorkflow(repository, SequenceIdGenerator())
+
+        val result = workflow.process(
+            WorkflowInput(
+                packageName = "com.whatsapp",
+                conversationId = "rates-team",
+                conversationDisplayName = "Rates Team",
+                content = "FTS: 10000\nG/S Rate: 10000\nBUY",
+                receivedAtEpochMillis = 1_700_000_002_500,
+                isDemonstration = false,
+                isManualInput = false,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals(ApprovalStatus.NEEDS_MANUAL_REVIEW, result.approvalStatus)
+        assertEquals("9900.00", result.calculationResult?.value?.toPlainString())
+        assertNotNull(result.generatedMessage)
+        val queued = repository.getApprovalQueue().single()
+        assertEquals(ApprovalStatus.NEEDS_MANUAL_REVIEW, queued.status)
+        assertNull(queued.destinationConversationId)
+        driver.close()
+    }
+
+    @Test
     fun allowsProductionInputWithNonDemonstrationConfiguration() = runTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         RateFlowDatabase.Schema.create(driver)

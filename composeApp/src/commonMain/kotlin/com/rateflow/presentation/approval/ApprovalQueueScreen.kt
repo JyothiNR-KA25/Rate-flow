@@ -352,7 +352,10 @@ private fun ApprovalDetail(
             WrappingRow {
                 Button(
                     onClick = onApprove,
-                    enabled = item.status in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.NEEDS_MANUAL_REVIEW),
+                    enabled = state.destinations.any {
+                        it.id == item.destinationConversationId && it.isActive
+                    } &&
+                        item.status in setOf(ApprovalStatus.PENDING_APPROVAL, ApprovalStatus.NEEDS_MANUAL_REVIEW),
                 ) {
                     Icon(Icons.Outlined.Check, contentDescription = null)
                     Text("Approve")
@@ -368,7 +371,9 @@ private fun ApprovalDetail(
                 Button(
                     onClick = onPrepare,
                     enabled = item.status == ApprovalStatus.APPROVED &&
-                        item.destinationConversationId != null &&
+                        state.destinations.any {
+                            it.id == item.destinationConversationId && it.isActive
+                        } &&
                         state.platformCapabilities.supportsWhatsAppPreparation,
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)

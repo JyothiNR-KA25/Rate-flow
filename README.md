@@ -6,11 +6,11 @@ RateFlow never forwards the original notification text, never presses WhatsApp S
 
 ## Safety controls
 
-RateFlow requires explicit approval before WhatsApp handoff, blocks original-message forwarding, and now requires exactly one active destination conversation for processing and handoff.
+RateFlow requires explicit approval before WhatsApp handoff and blocks original-message forwarding. Rules may bind a destination automatically; otherwise, messages with multiple active destinations enter manual review until the user selects exactly one active destination.
 
 RateFlow also enforces a single-device and single-WhatsApp-profile binding for notification processing. The first observed Android device ID and WhatsApp package profile are stored locally; mismatches are blocked and surfaced in Settings.
 
-Version 0.3.5 makes the shared white/light theme the application default on Android and Windows, independent of the operating-system dark-mode setting. Version 0.3.4 restored required defaults immediately after local user data deletion.
+Version 0.3.6 allows multiple destinations to remain active and queues an unresolved message for destination selection during approval review. Version 0.3.5 made the shared white/light theme independent of operating-system dark mode.
 
 ## Technology stack
 
@@ -84,7 +84,7 @@ Desktop data is stored in `%APPDATA%\RateFlow\rateflow.db`.
 
 Versioned debug APK:
 
-`dist\RateFlow-0.3.5-debug.apk`
+`dist\RateFlow-0.3.6-debug.apk`
 
 Install it on an authorized USB-connected device:
 
@@ -95,7 +95,7 @@ Install it on an authorized USB-connected device:
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices -l
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.5-debug.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\dist\RateFlow-0.3.6-debug.apk"
 ```
 
 5. Open RateFlow and follow onboarding.
@@ -127,8 +127,8 @@ Never commit signing files or passwords. The build rejects partial signing confi
 
 Artifacts:
 
-- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.5.msi`
-- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.5.exe`
+- `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.6.msi`
+- `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.6.exe`
 
 Compose downloads its pinned WiX 3.11 packaging tool when needed.
 
@@ -144,6 +144,6 @@ The temporary visible name is configured in Android `strings.xml`, desktop windo
 - There is no desktop/mobile synchronization.
 - A WhatsApp handoff means only that generated text was prepared; it does not prove a message was sent.
 - Restored sources, destinations, and automation rules remain disabled until reverified on the target device.
-- Final 0.3.5 physical-device light-theme, reset, and backup-feedback regression still requires an authorized Android device; release signing requires private credentials.
+- Final 0.3.6 physical-device destination-review, light-theme, reset, and backup regression still requires an authorized Android device; release signing requires private credentials.
 
 See [the requirements](whatsapp_message_automation_requirements_updated%20%283%29.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), [BUSINESS_RULES_PENDING.md](BUSINESS_RULES_PENDING.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), and [TEST_REPORT.md](TEST_REPORT.md) for current integration status.

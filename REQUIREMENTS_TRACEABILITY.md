@@ -8,7 +8,7 @@ Status date: 2026-12-23
 |---|---|---|
 | Eligible WhatsApp notification capture | Implemented | Android notification listener, package allowlist, permission onboarding |
 | Source conversation management | Implemented | Default-deny discovery, enable/disable, source default side, authorization binding |
-| Destination conversation management | Implemented | Labels, type, active state, automation binding, approval-time selection |
+| Destination conversation management | Implemented | Labels, type, active state, optional automation binding, and mandatory approval-time resolution when multiple destinations are active |
 | FTS and G/S extraction | Implemented | Configurable labels, comma/decimal parsing, currency/unit stripping, strict missing/invalid/multiple detection |
 | BUY/SELL identification | Implemented | Keyword, source default, keyword-then-source, manual required, conflict review |
 | BUY/SELL formulas | Implemented | FTS ×0.99 / ×1.01 using decimal-safe arithmetic |
@@ -28,9 +28,9 @@ Status date: 2026-12-23
 | Android/Windows screens | Implemented | Eight required screens: Dashboard, Sources, Destinations, Templates, Automation Rules, Approval, History, Settings; Settings includes calculation precision and rounding |
 | Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
 | Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
-| Final physical-device 0.3.5 light-theme/reset/backup regression | External action pending | Requires the authorized Android device and exported backup |
+| Final physical-device 0.3.6 destination-review/light-theme/reset regression | External action pending | Requires the authorized Android device and exported backup |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The 0.3.5 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The 0.3.6 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.

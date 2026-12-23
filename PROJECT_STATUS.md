@@ -4,7 +4,7 @@ Last updated: 2026-12-23
 
 ## Current phase
 
-Phase 12 - Requirements implementation complete; final 0.3.5 physical light-theme/reset/backup validation pending
+Phase 12 - Requirements implementation complete; final 0.3.6 physical destination-review/light-theme/reset validation pending
 
 ## Verified environment
 
@@ -59,6 +59,8 @@ Phase 12 - Requirements implementation complete; final 0.3.5 physical light-them
 - Added store regression coverage for post-deletion defaults and user-configuration removal.
 - Made the shared white/light palette the default on Android and Windows instead of inheriting operating-system dark mode.
 - Disabled Android automatic force-dark rendering and kept light system-bar icon contrast explicit.
+- Allowed multiple destinations to remain active while unresolved messages enter the Approval Queue for manual destination selection.
+- Blocked approval and WhatsApp handoff until exactly one active destination is selected, with focused workflow/store regression coverage.
 
 ## Concise implementation plan
 
@@ -76,7 +78,7 @@ Phase 12 - Requirements implementation complete; final 0.3.5 physical light-them
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 54 passed, 0 failed
+- Automated desktop/common tests: 56 passed, 0 failed
 - Android JVM tests: 30 passed, 0 failed
 - Android emulator instrumentation tests: 6 passed, 0 failed
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
@@ -86,20 +88,20 @@ Phase 12 - Requirements implementation complete; final 0.3.5 physical light-them
 
 ## Current blockers
 
-- Final 0.3.5 light-theme, clear-data/default-restoration, and backup-feedback regression requires user action on the authorized device.
+- Final 0.3.6 destination-review, light-theme, clear-data/default-restoration, and backup regression requires user action on the authorized device.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.5-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.5.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.5.exe`
+- Android debug APK: `dist/RateFlow-0.3.6-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.6.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.6.exe`
 
 ## Decisions
 
 - Keep the existing Java 21 installation unless an actual compatibility failure requires a side-by-side JDK 17.
 - Keep Android and Windows data local and independent; no synchronization or backend will be introduced.
-- Require one active destination conversation before processing/handoff.
+- Require one resolved active destination before approval/handoff; allow unresolved selection during review when multiple destinations are active.
 - Prefer fixed-point decimal arithmetic over floating point.
 - Discover Android conversations from available notification metadata but keep new identities disabled by default.
 - Use only a user-driven official WhatsApp `ACTION_SEND` handoff with no recipient automation.

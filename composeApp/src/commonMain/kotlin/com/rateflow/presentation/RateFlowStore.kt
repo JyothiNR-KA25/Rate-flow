@@ -332,7 +332,8 @@ class RateFlowStore(
             _state.update { it.copy(errorMessage = eligibility.issues.joinToString(" ") { issue -> issue.message }) }
             return@launchAction
         }
-        if (item.destinationConversationId == null) {
+        val destination = item.destinationConversationId?.let { repository.getDestinationConversation(it) }
+        if (destination?.isActive != true) {
             _state.update { it.copy(errorMessage = "Select exactly one active destination before WhatsApp handoff.") }
             return@launchAction
         }
@@ -617,6 +618,13 @@ class RateFlowStore(
 
     private fun transitionSelected(event: ApprovalEvent, rejectionReason: String? = null) = launchAction {
         val item = selectedApproval() ?: return@launchAction
+        if (event == ApprovalEvent.APPROVE) {
+            val destination = item.destinationConversationId?.let { repository.getDestinationConversation(it) }
+            if (destination?.isActive != true) {
+                _state.update { it.copy(errorMessage = "Select one active destination before approval.") }
+                return@launchAction
+            }
+        }
         val transition = approvalStateMachine.transition(item.status, event)
         if (!transition.isAllowed) {
             _state.update { it.copy(errorMessage = transition.reason) }

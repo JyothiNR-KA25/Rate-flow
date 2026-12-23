@@ -297,14 +297,9 @@ class ProcessingWorkflow(
                 )
                 null
             }
-            else -> {
-                destinationIssues += ProcessingIssue(
-                    "DESTINATION_AMBIGUOUS",
-                    "Multiple active destinations are configured. Select one destination before processing.",
-                )
-                null
-            }
+            else -> null
         }
+        val destinationSelectionRequired = resolvedDestination == null && destinationIssues.isEmpty()
         if (!input.isDemonstration && (rule?.isDemonstration == true || template?.isDemonstration == true)) {
             val productionDisabled = ValidationResult(
                 listOf(
@@ -364,7 +359,11 @@ class ProcessingWorkflow(
         stages += WorkflowStageResult(
             ProcessingStage.VALIDATION,
             validation.isValid,
-            if (validation.isValid) "Extracted data is valid." else "Validation stopped processing.",
+            when {
+                !validation.isValid -> "Validation stopped processing."
+                destinationSelectionRequired -> "Extracted data is valid; destination selection is required during review."
+                else -> "Extracted data is valid."
+            },
         )
 
         val parsedRateId = idGenerator.create("parsed-rate")
@@ -458,9 +457,21 @@ class ProcessingWorkflow(
         val calculationId = idGenerator.create("calculation")
         val generatedMessageId = idGenerator.create("generated-message")
         val approvalId = idGenerator.create("approval")
+        val initialApprovalStatus = if (destinationSelectionRequired) {
+            ApprovalStatus.NEEDS_MANUAL_REVIEW
+        } else {
+            ApprovalStatus.PENDING_APPROVAL
+        }
         val isDemonstrationRecord = input.isDemonstration || rule.isDemonstration || template.isDemonstration
         stages += success(ProcessingStage.PERSISTENCE, "Processing details saved locally.")
-        stages += success(ProcessingStage.APPROVAL_QUEUE, "Generated message requires explicit approval.")
+        stages += success(
+            ProcessingStage.APPROVAL_QUEUE,
+            if (destinationSelectionRequired) {
+                "Generated message requires destination selection and explicit approval."
+            } else {
+                "Generated message requires explicit approval."
+            },
+        )
         persist(
             notificationId = notificationId,
             parsedRateId = parsedRateId,
@@ -477,12 +488,12 @@ class ProcessingWorkflow(
             generatedMessage = rendered.content,
             isDemonstrationRecord = isDemonstrationRecord,
             approvalId = approvalId,
-            approvalStatus = ApprovalStatus.PENDING_APPROVAL,
+            approvalStatus = initialApprovalStatus,
             destinationConversationId = resolvedDestination?.id,
         )
         return WorkflowResult(
             WorkflowDisposition.QUEUED_FOR_APPROVAL,
-            ApprovalStatus.PENDING_APPROVAL,
+            initialApprovalStatus,
             parseResultWithSide,
             validation,
             calculation,

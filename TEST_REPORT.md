@@ -12,18 +12,19 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **54 passed, 0 failed, 0 skipped**.
+Result: **56 passed, 0 failed, 0 skipped**.
 
 - Business logic and formatting: 16
 - Approval and sending safety: 4
 - Automation rule matching: 4
 - Authorization binding: 3
 - Notification normalization/filtering/fingerprint policy: 3
-- End-to-end processing workflow: 11
+- End-to-end processing workflow: 12
 - SQLDelight persistence, encryption boundary, retention, cleanup, and migration: 8
 - Encrypted backup/restore: 2
 - Wrong-passphrase store feedback: 1
 - Local-data reset and required-default restoration: 1
+- Unresolved-destination approval safety: 1
 - Windows platform capabilities: 1
 
 ### Android JVM target
@@ -151,32 +152,34 @@ Version `0.3.5` (version code 12) makes the shared white/light palette the defau
 
 The Android 15 emulator was switched to operating-system night mode; RateFlow still rendered the light canvas, dark text, teal controls, and light system bars. All six instrumentation tests also passed in that mode.
 
+Version `0.3.6` (version code 13) allows calculation and message generation with multiple active destinations, queues the item for manual destination selection, and blocks approval until exactly one active destination is selected.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.3.5-debug.apk`
-- Size: 18,497,034 bytes
-- Version: `0.3.5` (code 12)
+- Path: `dist\RateFlow-0.3.6-debug.apk`
+- Size: 18,497,038 bytes
+- Version: `0.3.6` (code 13)
 - APK v2 signature: verified
-- SHA-256: `227A4FDC7043E18F702BDE73B78AD7F647DCD0AB05748E9F1BAF4267EFE37EC8`
-- Downloads ZIP: `RateFlow-App-0.3.5.zip`, 17,976,508 bytes, SHA-256 `E8F49DF278B2391F4C5CEE565CA4B1F7799CDDD37D865777E05A05FA616BD9F7`
+- SHA-256: `822AA4092270D878761F13E03178C1D50D4566795196093D0DE956A084831F36`
+- Downloads ZIP: `RateFlow-App-0.3.6.zip`, 17,977,326 bytes, SHA-256 `EF7456BE81F4A46E62F2757BF8876F336AC9A1E03BC99497A215897DF7E7CADE`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.5.msi`
-- Size: 111,929,177 bytes
-- SHA-256: `6EB4D132CE46243B4D9EF1237644F5BB53B5310A406CEC4CAEE684F6180D11C6`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.6.msi`
+- Size: 111,929,178 bytes
+- SHA-256: `FB0F91B5D354ACCDDB010856C2DF8A3E15120697557B58103E951AEE11EE28D3`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.5.exe`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.6.exe`
 - Size: 112,612,864 bytes
-- SHA-256: `12475C41B21BC20ACA996E6E4C99176A067148CC4E7C05627A9D4F6DE8AD46BA`
+- SHA-256: `E8476F6E173281B95D8DEF83AEB7482C28B7A1FE5C68552EF535AE001FA22D67`
 
 ## Tests not executed
 
-- Final 0.3.5 white/light theme, clear-data/default-restoration, and backup feedback on the physical device
+- Final 0.3.6 destination-review, white/light theme, clear-data/default-restoration, and backup feedback on the physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -186,7 +189,7 @@ The Android 15 emulator was switched to operating-system night mode; RateFlow st
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.5 light-theme, reset, and backup-feedback verification remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.6 destination-review, light-theme, reset, and backup verification remains external.
 
 ## Remaining risk
 
