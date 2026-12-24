@@ -2,7 +2,7 @@
 
 Controlling requirements: `whatsapp_message_automation_requirements_updated (3).md`
 
-Status date: 2026-12-23
+Status date: 2026-12-24
 
 | Requirement area | Status | Implementation evidence |
 |---|---|---|
@@ -26,11 +26,11 @@ Status date: 2026-12-23
 | Retention/deletion | Implemented | Configurable retention, startup cleanup, WorkManager periodic cleanup, complete local deletion |
 | No backend/cloud/AI/telemetry | Implemented | No Internet permission or remote services |
 | Android/Windows screens | Implemented | Eight required screens: Dashboard, Sources, Destinations, Templates, Automation Rules, Approval, History, Settings; Settings includes calculation precision and rounding |
-| Automated verification | Implemented | 130 passing checks across desktop, Android JVM, Android instrumentation, every option branch, migration, encryption, backup, store workflows, and controls on all required screens |
+| Automated verification | Implemented | 131 passing checks across desktop, Android JVM, Android instrumentation, every option branch, migration, encryption, backup, store workflows, and controls on all required screens |
 | Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
-| Final physical-device 0.3.6 destination-review/light-theme/reset regression | External action pending | Requires the authorized Android device and exported backup |
+| Final physical-device 0.3.7 destination-review/light-theme/reset regression | External action pending | Requires the authorized Android device and exported backup |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |
 
 ## Acceptance Criteria
 
-All twelve software acceptance criteria are implemented in code. The 0.3.6 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.
+All twelve software acceptance criteria are implemented in code. The 0.3.7 UI is restricted to requirements-defined workflows and supporting safety/diagnostic controls, with legacy configuration prevented from entering production processing. Production release remains contingent on final client configuration, physical-device regression, and private release signing credentials.

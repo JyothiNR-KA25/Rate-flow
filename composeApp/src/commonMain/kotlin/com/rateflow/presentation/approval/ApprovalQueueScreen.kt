@@ -173,7 +173,7 @@ private fun ApprovalList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Filter: ${userFacingStatus(statusFilter.name)}",
+                            "Filter: ${approvalFilterLabel(statusFilter)}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         TextButton(onClick = { onStatusFilter(null) }) { Text("Clear") }
@@ -187,7 +187,7 @@ private fun ApprovalList(
                 FilterChip(
                     statusFilter == ApprovalStatus.NEEDS_MANUAL_REVIEW,
                     { onStatusFilter(ApprovalStatus.NEEDS_MANUAL_REVIEW) },
-                    label = { Text("Manual review") },
+                    label = { Text("Needs review") },
                 )
                 FilterChip(statusFilter == ApprovalStatus.APPROVED, { onStatusFilter(ApprovalStatus.APPROVED) }, label = { Text("Approved") })
             }
@@ -215,7 +215,7 @@ private fun ApprovalList(
                         Text(item.sourceConversation, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(RateFlowSpacing.xSmall))
                         WrappingRow {
-                            StatusBadge(userFacingStatus(item.status.name), statusTone(item.status))
+                            StatusBadge(approvalStatusLabel(item), statusTone(item.status))
                         }
                         Spacer(Modifier.height(RateFlowSpacing.small))
                         Text("${item.transactionType.name}  •  ${item.calculatedValue}", color = MaterialTheme.colorScheme.primary)
@@ -268,7 +268,7 @@ private fun ApprovalDetail(
                 }
             }
             Spacer(Modifier.height(RateFlowSpacing.small))
-            StatusBadge(userFacingStatus(item.status.name), statusTone(item.status))
+            StatusBadge(approvalStatusLabel(item), statusTone(item.status))
         }
         item {
             SectionHeader("Extracted data")
@@ -443,6 +443,21 @@ private fun ApprovalDetail(
         )
     }
 }
+
+private fun approvalFilterLabel(status: ApprovalStatus): String =
+    if (status == ApprovalStatus.NEEDS_MANUAL_REVIEW) "Needs review" else userFacingStatus(status.name)
+
+private fun approvalStatusLabel(item: ApprovalQueueItem): String =
+    if (
+        item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW &&
+        item.destinationConversationId == null &&
+        item.isValidationValid &&
+        item.validationMessages.isBlank()
+    ) {
+        "Destination required"
+    } else {
+        userFacingStatus(item.status.name)
+    }
 
 private fun statusTone(status: ApprovalStatus): StatusTone = when (status) {
     ApprovalStatus.APPROVED, ApprovalStatus.USER_CONFIRMED_SENT -> StatusTone.SUCCESS

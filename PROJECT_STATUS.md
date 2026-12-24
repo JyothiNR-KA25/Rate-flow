@@ -1,10 +1,10 @@
 # RateFlow Project Status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Current phase
 
-Phase 12 - Requirements implementation complete; final 0.3.6 physical destination-review/light-theme/reset validation pending
+Phase 12 - Requirements implementation complete; final 0.3.7 physical destination-review/light-theme/reset validation pending
 
 ## Verified environment
 
@@ -61,8 +61,9 @@ Phase 12 - Requirements implementation complete; final 0.3.6 physical destinatio
 - Disabled Android automatic force-dark rendering and kept light system-bar icon contrast explicit.
 - Allowed multiple destinations to remain active while unresolved messages enter the Approval Queue for manual destination selection.
 - Blocked approval and WhatsApp handoff until exactly one active destination is selected, with focused workflow/store regression coverage.
+- Presented valid destination selection as routine review and reserved error styling/manual-review labels for actual processing issues.
 - Expanded deterministic option coverage across all calculation inputs, transaction-identification methods, rounding modes, template variables, regex restrictions, routing states, backup failures, retention boundaries, and all public store actions.
-- Added nine Compose UI instrumentation tests covering onboarding and controls on every required screen.
+- Added ten Compose UI instrumentation tests covering onboarding and controls on every required screen.
 
 ## Concise implementation plan
 
@@ -82,8 +83,8 @@ Phase 12 - Requirements implementation complete; final 0.3.6 physical destinatio
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
 - Automated desktop/common tests: 77 passed, 0 failed
 - Android JVM tests: 38 passed, 0 failed
-- Android emulator instrumentation tests: 15 passed, 0 failed
-- Complete automated regression matrix: 130 passed, 0 failed, 0 errors, 0 skipped
+- Android emulator instrumentation tests: 16 passed, 0 failed
+- Complete automated regression matrix: 131 passed, 0 failed, 0 errors, 0 skipped
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
 - Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap
@@ -91,14 +92,14 @@ Phase 12 - Requirements implementation complete; final 0.3.6 physical destinatio
 
 ## Current blockers
 
-- Final 0.3.6 destination-review, light-theme, clear-data/default-restoration, and backup regression requires user action on the authorized device.
+- Final 0.3.7 destination-review, light-theme, clear-data/default-restoration, and backup regression requires user action on the authorized device.
 - Release signing credentials have not been provided; the verified artifact is debug-signed.
 
 ## Generated artifacts
 
-- Android debug APK: `dist/RateFlow-0.3.6-debug.apk`
-- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.6.msi`
-- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.6.exe`
+- Android debug APK: `dist/RateFlow-0.3.7-debug.apk`
+- Windows MSI: `composeApp/build/compose/binaries/main/msi/RateFlow-0.3.7.msi`
+- Windows EXE: `composeApp/build/compose/binaries/main/exe/RateFlow-0.3.7.exe`
 
 ## Decisions
 

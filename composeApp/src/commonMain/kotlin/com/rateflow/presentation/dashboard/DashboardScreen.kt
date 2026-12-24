@@ -60,15 +60,28 @@ fun DashboardScreen(
     onOpenHistoryFiltered: (String?) -> Unit,
     onOpenApprovalsFiltered: (ApprovalStatus?) -> Unit,
 ) {
-    val manualReviewCount = state.history.count { it.status == "NEEDS_MANUAL_REVIEW" }
+    val historyManualReviewCount = state.history.count { it.status == "NEEDS_MANUAL_REVIEW" }
     val incompleteCount = state.history.count { it.status == "INCOMPLETE" }
     val unresolvedWithoutRawCount = state.history.count { item ->
         (item.status == "NEEDS_MANUAL_REVIEW" || item.status == "INCOMPLETE") && item.contentRetained.isNullOrBlank()
     }
-    val pendingReviewCount = state.approvalQueue.count { item ->
-        item.status == ApprovalStatus.PENDING_APPROVAL || item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW
+    val destinationSelectionCount = state.approvalQueue.count { item ->
+        item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW &&
+            item.destinationConversationId == null &&
+            item.isValidationValid &&
+            item.validationMessages.isBlank()
     }
-    val queueManualReviewCount = state.approvalQueue.count { item -> item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW }
+    val pendingApprovalCount = state.approvalQueue.count { item ->
+        item.status == ApprovalStatus.PENDING_APPROVAL
+    }
+    val queueManualReviewCount = state.approvalQueue.count { item ->
+        item.status == ApprovalStatus.NEEDS_MANUAL_REVIEW &&
+            !(item.destinationConversationId == null && item.isValidationValid && item.validationMessages.isBlank())
+    }
+    val manualIssueCount = maxOf(
+        (historyManualReviewCount - destinationSelectionCount).coerceAtLeast(0),
+        queueManualReviewCount,
+    )
     val queueOpenedCount = state.approvalQueue.count { item ->
         item.status == ApprovalStatus.OPENED_IN_WHATSAPP || item.status == ApprovalStatus.PREPARED_IN_WHATSAPP
     }
@@ -116,7 +129,7 @@ fun DashboardScreen(
                 }
             }
         }
-        if (manualReviewCount > 0 || incompleteCount > 0 || pendingReviewCount > 0 || queueOpenedCount > 0) {
+        if (manualIssueCount > 0 || incompleteCount > 0) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -132,10 +145,8 @@ fun DashboardScreen(
                             Text("Needs attention", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                         WrappingRow {
-                            if (manualReviewCount > 0) StatusBadge("$manualReviewCount MANUAL", StatusTone.ERROR)
+                            if (manualIssueCount > 0) StatusBadge("$manualIssueCount MANUAL ISSUE", StatusTone.ERROR)
                             if (incompleteCount > 0) StatusBadge("$incompleteCount MISSING DATA", StatusTone.ERROR)
-                            if (pendingReviewCount > 0) StatusBadge("$pendingReviewCount TO REVIEW", StatusTone.WARNING)
-                            if (queueOpenedCount > 0) StatusBadge("$queueOpenedCount OPENED", StatusTone.INFORMATION)
                         }
                         if (unresolvedWithoutRawCount > 0) {
                             Text(
@@ -145,23 +156,64 @@ fun DashboardScreen(
                             )
                         }
                         WrappingRow {
-                            if (manualReviewCount > 0) {
+                            if (manualIssueCount > 0) {
                                 Button(onClick = { onOpenHistoryFiltered("NEEDS_MANUAL_REVIEW") }) { Text("Review manual") }
                             }
                             if (incompleteCount > 0) {
                                 OutlinedButton(onClick = { onOpenHistoryFiltered("INCOMPLETE") }) { Text("View incomplete") }
                             }
-                            if (pendingReviewCount > 0) {
-                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) { Text("Review approvals") }
-                            }
                             if (queueManualReviewCount > 0) {
                                 OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) }) { Text("Queue review") }
                             }
-                            if (queueOpenedCount > 0) {
-                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) }) { Text("Opened items") }
-                            }
                             if (unresolvedWithoutRawCount > 0) {
                                 OutlinedButton(onClick = { onNavigate(AppDestination.SETTINGS) }) { Text("Retention") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (destinationSelectionCount > 0 || pendingApprovalCount > 0 || queueOpenedCount > 0) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(RateFlowSpacing.medium),
+                        verticalArrangement = Arrangement.spacedBy(RateFlowSpacing.small),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RateFlowSpacing.small)) {
+                            Icon(Icons.Outlined.PendingActions, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(
+                                "Awaiting your review",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        WrappingRow {
+                            if (destinationSelectionCount > 0) {
+                                StatusBadge("$destinationSelectionCount DESTINATION TO SELECT", StatusTone.WARNING)
+                            }
+                            if (pendingApprovalCount > 0) StatusBadge("$pendingApprovalCount TO APPROVE", StatusTone.INFORMATION)
+                            if (queueOpenedCount > 0) StatusBadge("$queueOpenedCount OPENED", StatusTone.INFORMATION)
+                        }
+                        WrappingRow {
+                            if (destinationSelectionCount > 0) {
+                                Button(onClick = { onOpenApprovalsFiltered(ApprovalStatus.NEEDS_MANUAL_REVIEW) }) {
+                                    Text("Select destination")
+                                }
+                            }
+                            if (pendingApprovalCount > 0) {
+                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.PENDING_APPROVAL) }) {
+                                    Text("Review approvals")
+                                }
+                            }
+                            if (queueOpenedCount > 0) {
+                                OutlinedButton(onClick = { onOpenApprovalsFiltered(ApprovalStatus.OPENED_IN_WHATSAPP) }) {
+                                    Text("Opened items")
+                                }
                             }
                         }
                     }

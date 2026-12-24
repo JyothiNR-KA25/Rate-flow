@@ -43,7 +43,7 @@ These are configuration/release decisions, not missing application engines:
 - Load client-approved source, automation, calculation, template, and destination configuration.
 - Verify every enabled automation rule has one unambiguous routing result.
 - Execute sanitized fixture tests for valid, invalid, truncated, ambiguous, and conflicting notifications.
-- Complete final RateFlow 0.3.6 physical-device destination-review, light-theme, reset/default-restoration, and backup regression.
+- Complete final RateFlow 0.3.7 physical-device destination-review, light-theme, reset/default-restoration, and backup regression.
 - Verify recipient selection and manual Send using authorized WhatsApp conversations.
 - Create and securely archive the private release signing key.
 - Build, sign, install, and verify the release APK.

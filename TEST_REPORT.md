@@ -1,6 +1,6 @@
 # RateFlow Test Report
 
-Test date: 2026-12-23
+Test date: 2026-12-24
 
 ## Automated tests executed
 
@@ -54,7 +54,7 @@ Command:
 
 Environment: Pixel 5 AVD, Android 15 / API 35.
 
-Result: **15 passed, 0 failed, 0 errors, 0 skipped**.
+Result: **16 passed, 0 failed, 0 errors, 0 skipped**.
 
 - `MainActivity` reached the resumed lifecycle state.
 - The deterministic template pattern compiled and rendered with Android's ICU regex engine.
@@ -62,8 +62,9 @@ Result: **15 passed, 0 failed, 0 errors, 0 skipped**.
 - Flexible spacing, line breaks, punctuation, and common separators parsed correctly on Android's ICU regex engine.
 - The displayed About version matched Android Package Manager's installed version.
 - Android Keystore AES-GCM produced ciphertext and restored the original value.
-- Nine Compose UI tests rendered and exercised onboarding plus all eight required screens.
+- Ten Compose UI tests rendered and exercised onboarding plus all eight required screens.
 - Dashboard actions, source filters/default sides, destination creation, template creation/versioning, and automation-rule editing were exercised.
+- Routine destination selection is separated from genuine attention states on the Dashboard and Approval Queue.
 - Approval destination gating, rejection dialog, History correction confirmation, backup dialog, and permanent-delete confirmation were exercised.
 
 An ADB/UIAutomator smoke flow also passed:
@@ -168,32 +169,33 @@ The Android 15 emulator was switched to operating-system night mode; RateFlow st
 
 Version `0.3.6` (version code 13) allows calculation and message generation with multiple active destinations, queues the item for manual destination selection, and blocks approval until exactly one active destination is selected.
 
+Version `0.3.7` (version code 14) labels valid unresolved routing as "Destination required" / "Awaiting your review" while retaining "Needs attention" and "Manual review" for genuine processing issues. Destination selection and explicit approval remain mandatory.
+
 ## Verified artifacts
 
 ### Android debug APK
 
-- Path: `dist\RateFlow-0.3.6-debug.apk`
-- Size: 18,497,038 bytes
-- Version: `0.3.6` (code 13)
+- Path: `dist\RateFlow-0.3.7-debug.apk`
+- Size: 18,497,261 bytes
+- Version: `0.3.7` (code 14)
 - APK v2 signature: verified
-- SHA-256: `822AA4092270D878761F13E03178C1D50D4566795196093D0DE956A084831F36`
-- Downloads ZIP: `RateFlow-App-0.3.6.zip`, 17,977,326 bytes, SHA-256 `EF7456BE81F4A46E62F2757BF8876F336AC9A1E03BC99497A215897DF7E7CADE`
+- SHA-256: `CD687E718E273AD29E90A5DC022E6DBA7FC2C66FAD43AEF0073209FC87E74CA6`
 
 ### Windows MSI
 
-- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.6.msi`
-- Size: 111,929,178 bytes
-- SHA-256: `FB0F91B5D354ACCDDB010856C2DF8A3E15120697557B58103E951AEE11EE28D3`
+- Path: `composeApp\build\compose\binaries\main\msi\RateFlow-0.3.7.msi`
+- Size: 111,945,560 bytes
+- SHA-256: `CBD459C8BF1324E6DBEBEC7A2A538F25A9481D2DE4A49618FD76012517F22A1C`
 
 ### Windows EXE
 
-- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.6.exe`
-- Size: 112,612,864 bytes
-- SHA-256: `E8476F6E173281B95D8DEF83AEB7482C28B7A1FE5C68552EF535AE001FA22D67`
+- Path: `composeApp\build\compose\binaries\main\exe\RateFlow-0.3.7.exe`
+- Size: 112,629,248 bytes
+- SHA-256: `FD88C1639FCE88ADF271BAF546E70F1BBD1BCA74CAC75D88E03DA34E59632028`
 
 ## Tests not executed
 
-- Final 0.3.6 destination-review, white/light theme, clear-data/default-restoration, and backup feedback on the physical device
+- Final 0.3.7 destination-review, white/light theme, clear-data/default-restoration, and backup feedback on the physical device
 - Real WhatsApp MessagingStyle/grouped/updated notification behavior
 - Conversation identity reliability across real WhatsApp notification variants
 - WhatsApp installation detection and user-driven handoff on a device
@@ -203,7 +205,7 @@ Version `0.3.6` (version code 13) allows calculation and message generation with
 
 ## Device status
 
-ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.6 destination-review, light-theme, reset, and backup verification remains external.
+ADB and the Android 15 `RateFlow_API_35` emulator are installed. Startup, Android ICU flexible-format parsing, Keystore protection, responsive mobile UI, and encrypted-backup picker passed locally. Physical-device notification, calculation, approval, handoff, correction, rejection, rule, template, and backup-export flows passed on 0.3.2; final 0.3.7 destination-review, light-theme, reset, and backup verification remains external.
 
 ## Remaining risk
 

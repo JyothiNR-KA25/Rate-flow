@@ -110,6 +110,25 @@ class ScreenControlsTest {
     }
 
     @Test
+    fun dashboardTreatsDestinationSelectionAsRoutineReview() {
+        composeRule.setContent {
+            RateFlowTheme {
+                DashboardScreen(
+                    populatedState().copy(history = emptyList()),
+                    {},
+                    {},
+                    {},
+                    {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Awaiting your review").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("Needs attention").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("1 DESTINATION TO SELECT").assertIsDisplayed()
+    }
+
+    @Test
     fun sourcesExposeFiltersDefaultSidesAndMonitoringSwitch() {
         var selectedSide: TransactionType? = null
         composeRule.setContent {
@@ -243,8 +262,9 @@ class ScreenControlsTest {
         }
 
         composeRule.onNodeWithText("Mounika Reddy").performClick()
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Approve"))
-    composeRule.onNodeWithText("Approve").assertIsNotEnabled()
+        composeRule.onNodeWithText("Destination required").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Approve"))
+        composeRule.onNodeWithText("Approve").assertIsNotEnabled()
         composeRule.onNodeWithText("G2").performClick()
         composeRule.onNodeWithText("Approve").assertIsEnabled().performClick()
         composeRule.onNodeWithText("Reject").performClick()
