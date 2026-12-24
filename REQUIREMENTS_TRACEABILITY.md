@@ -26,7 +26,7 @@ Status date: 2026-12-23
 | Retention/deletion | Implemented | Configurable retention, startup cleanup, WorkManager periodic cleanup, complete local deletion |
 | No backend/cloud/AI/telemetry | Implemented | No Internet permission or remote services |
 | Android/Windows screens | Implemented | Eight required screens: Dashboard, Sources, Destinations, Templates, Automation Rules, Approval, History, Settings; Settings includes calculation precision and rounding |
-| Automated verification | Implemented | Desktop, Android JVM, Android instrumentation, migration, encryption, backup, workflow, and UI smoke tests |
+| Automated verification | Implemented | 130 passing checks across desktop, Android JVM, Android instrumentation, every option branch, migration, encryption, backup, store workflows, and controls on all required screens |
 | Mobile visual responsiveness | Implemented | Shared breakpoints/wrapping/list-detail layouts; 25 states reviewed at 360 × 760 dp |
 | Final physical-device 0.3.6 destination-review/light-theme/reset regression | External action pending | Requires the authorized Android device and exported backup |
 | Release-signed APK | External credential pending | Build supports environment-only release credentials; private key not provided |

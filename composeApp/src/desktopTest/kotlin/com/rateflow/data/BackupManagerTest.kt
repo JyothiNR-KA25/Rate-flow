@@ -81,4 +81,27 @@ class BackupManagerTest {
         sourceDriver.close()
         targetDriver.close()
     }
+
+    @Test
+    fun rejectsShortPassphrasesMalformedPayloadsAndCorruptedCiphertext() = runTest {
+        val sourceDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(sourceDriver)
+        val sourceManager = RateFlowBackupManager(
+            SqlDelightRateFlowRepository(RateFlowDatabase(sourceDriver)),
+        )
+        val encrypted = sourceManager.createEncryptedBackup("valid passphrase", 1_000)
+        val targetDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(targetDriver)
+        val targetManager = RateFlowBackupManager(
+            SqlDelightRateFlowRepository(RateFlowDatabase(targetDriver)),
+        )
+        val corrupted = encrypted.dropLast(4) + "AAAA"
+
+        assertFails { sourceManager.createEncryptedBackup("short", 1_000) }
+        assertFails { targetManager.restoreEncryptedBackup("not-a-rateflow-backup", "valid passphrase", 2_000) }
+        assertFails { targetManager.restoreEncryptedBackup("RFBACKUP1:%%%%", "valid passphrase", 2_000) }
+        assertFails { targetManager.restoreEncryptedBackup(corrupted, "valid passphrase", 2_000) }
+        sourceDriver.close()
+        targetDriver.close()
+    }
 }

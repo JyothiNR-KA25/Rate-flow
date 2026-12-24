@@ -109,14 +109,21 @@ class SqlDelightRateFlowRepositoryTest {
             fingerprint = "recent-fingerprint",
             receivedAtEpochMillis = 2_000,
         )
+        val atCutoff = old.copy(
+            id = "at-cutoff",
+            fingerprint = "cutoff-fingerprint",
+            receivedAtEpochMillis = 1_500,
+        )
         repository.insertIncomingNotification(old)
+        repository.insertIncomingNotification(atCutoff)
         repository.insertIncomingNotification(recent)
 
         repository.deleteNotificationsBefore(1_500)
 
         assertFalse(repository.isDuplicate("old-fingerprint"))
+        assertTrue(repository.isDuplicate("cutoff-fingerprint"))
         assertTrue(repository.isDuplicate("recent-fingerprint"))
-        assertEquals(1, repository.getDashboardSummary().totalProcessed)
+        assertEquals(2, repository.getDashboardSummary().totalProcessed)
         driver.close()
     }
 

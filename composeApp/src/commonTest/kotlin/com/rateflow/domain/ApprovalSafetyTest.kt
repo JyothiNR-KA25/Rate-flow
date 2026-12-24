@@ -53,6 +53,29 @@ class ApprovalSafetyTest {
     }
 
     @Test
+    fun supportsLegacyPreparedConfirmationAndInvalidatesEveryEditableState() {
+        val preparedConfirmation = stateMachine.transition(
+            ApprovalStatus.PREPARED_IN_WHATSAPP,
+            ApprovalEvent.CONFIRM_SENT,
+        )
+        assertTrue(preparedConfirmation.isAllowed)
+        assertEquals(ApprovalStatus.USER_CONFIRMED_SENT, preparedConfirmation.status)
+
+        listOf(
+            ApprovalStatus.PENDING_APPROVAL,
+            ApprovalStatus.NEEDS_MANUAL_REVIEW,
+            ApprovalStatus.APPROVED,
+            ApprovalStatus.REJECTED,
+            ApprovalStatus.OPENED_IN_WHATSAPP,
+            ApprovalStatus.PREPARED_IN_WHATSAPP,
+        ).forEach { status ->
+            val invalidated = stateMachine.transition(status, ApprovalEvent.CONTENT_CHANGED)
+            assertTrue(invalidated.isAllowed, status.name)
+            assertEquals(ApprovalStatus.PENDING_APPROVAL, invalidated.status, status.name)
+        }
+    }
+
+    @Test
     fun blocksUnapprovedIncompleteAndOriginalMessages() {
         val policy = SendingEligibilityPolicy()
         val base = HandoffRequest(
@@ -68,5 +91,8 @@ class ApprovalSafetyTest {
         assertFalse(policy.evaluate(base.copy(isValidationValid = false)).isEligible)
         assertFalse(policy.evaluate(base.copy(generatedMessage = checkNotNull(base.originalMessage))).isEligible)
         assertFalse(policy.evaluate(base.copy(generatedMessage = "fts 2650 | g/s rate 85.50 | buy")).isEligible)
+        assertFalse(policy.evaluate(base.copy(generatedMessage = "")).isEligible)
+        assertFalse(policy.evaluate(base.copy(approvalStatus = ApprovalStatus.REJECTED)).isEligible)
+        assertFalse(policy.evaluate(base.copy(approvalStatus = ApprovalStatus.OPENED_IN_WHATSAPP)).isEligible)
     }
 }

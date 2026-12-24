@@ -569,6 +569,202 @@ class ProcessingWorkflowTest {
         driver.close()
     }
 
+    @Test
+    fun automationRuleUsesGsRateAsCalculationInput() = runTest {
+        val fixture = workflowFixture(
+            automationRule(calculationInputField = CalculationInputField.GS_RATE),
+        )
+
+        val result = fixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 100\nBUY"),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals(CalculationInputField.GS_RATE, result.calculationResult?.inputField)
+        assertEquals("99.00", result.calculationResult?.value?.toPlainString())
+        fixture.driver.close()
+    }
+
+    @Test
+    fun automationRulesCoverKeywordAndSourceDefaultIdentificationMethods() = runTest {
+        val keywordFixture = workflowFixture(
+            automationRule(transactionIdentificationMethod = TransactionIdentificationMethod.KEYWORD),
+            sourceDefault = TransactionType.SELL,
+        )
+        val keywordResult = keywordFixture.workflow.process(
+            workflowInput(
+                content = "FTS: 10000\nG/S Rate: 10000\nBUY",
+                sourceDefault = TransactionType.SELL,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, keywordResult.disposition)
+        assertEquals(TransactionType.BUY, keywordResult.parseResult?.transactionType)
+        keywordFixture.driver.close()
+
+        val sourceFixture = workflowFixture(
+            automationRule(transactionIdentificationMethod = TransactionIdentificationMethod.SOURCE_DEFAULT),
+            sourceDefault = TransactionType.BUY,
+        )
+        val sourceResult = sourceFixture.workflow.process(
+            workflowInput(
+                content = "FTS: 10000\nG/S Rate: 10000",
+                sourceDefault = TransactionType.BUY,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, sourceResult.disposition)
+        assertEquals(TransactionType.BUY, sourceResult.parseResult?.transactionType)
+        sourceFixture.driver.close()
+    }
+
+    @Test
+    fun manualRequiredStopsUntilManualSideIsProvided() = runTest {
+        val fixture = workflowFixture(
+            automationRule(transactionIdentificationMethod = TransactionIdentificationMethod.MANUAL_REQUIRED),
+        )
+
+        val unresolved = fixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 10000\nBUY"),
+        )
+        val resolved = fixture.workflow.process(
+            workflowInput(
+                content = "FTS: 10001\nG/S Rate: 10000\nBUY",
+                manualOverride = TransactionType.BUY,
+                timestamp = 1_700_000_001_000,
+            ),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, unresolved.disposition)
+        assertEquals(ApprovalStatus.NEEDS_MANUAL_REVIEW, unresolved.approvalStatus)
+        assertTrue(unresolved.issues.any { it.code == "MANUAL_TRANSACTION_REQUIRED" })
+        assertNull(unresolved.calculationResult)
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, resolved.disposition)
+        assertEquals(TransactionType.BUY, resolved.parseResult?.transactionType)
+        assertEquals("9900.99", resolved.calculationResult?.value?.toPlainString())
+        fixture.driver.close()
+    }
+
+    @Test
+    fun inactiveAutomationRuleAndInactiveBoundDestinationStopProcessing() = runTest {
+        val inactiveRuleFixture = workflowFixture(automationRule(isActive = false))
+        val inactiveRule = inactiveRuleFixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 10000\nBUY"),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, inactiveRule.disposition)
+        assertTrue(inactiveRule.issues.any { it.code == "AUTOMATION_RULE_NOT_MATCHED" })
+        inactiveRuleFixture.driver.close()
+
+        val inactiveDestinationFixture = workflowFixture(automationRule(), destinationActive = false)
+        val inactiveDestination = inactiveDestinationFixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 10000\nBUY"),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, inactiveDestination.disposition)
+        assertTrue(inactiveDestination.issues.any { it.code == "DESTINATION_NOT_CONFIGURED" })
+        inactiveDestinationFixture.driver.close()
+    }
+
+    @Test
+    fun automationBoundsAreInclusiveAtBothLimits() = runTest {
+        val fixture = workflowFixture(
+            automationRule(
+                minimumInputValue = FixedDecimal.parse("1000"),
+                maximumInputValue = FixedDecimal.parse("20000"),
+            ),
+        )
+
+        val minimum = fixture.workflow.process(workflowInput("FTS: 1000\nG/S Rate: 10\nBUY"))
+        val maximum = fixture.workflow.process(
+            workflowInput("FTS: 20000\nG/S Rate: 10\nBUY", timestamp = 1_700_000_001_000),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, minimum.disposition)
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, maximum.disposition)
+        fixture.driver.close()
+    }
+
+    @Test
+    fun individualSourceAndDestinationProcessLikeGroups() = runTest {
+        val fixture = workflowFixture(
+            automationRule(),
+            sourceType = ConversationType.INDIVIDUAL,
+            destinationType = ConversationType.INDIVIDUAL,
+        )
+
+        val result = fixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 10000\nBUY"),
+        )
+
+        assertEquals(WorkflowDisposition.QUEUED_FOR_APPROVAL, result.disposition)
+        assertEquals("client", fixture.repository.getApprovalQueue().single().destinationConversationId)
+        fixture.driver.close()
+    }
+
+    @Test
+    fun mismatchedBoundCalculationAndTemplateStopProcessing() = runTest {
+        val fixture = workflowFixture(
+            automationRule(
+                calculationRuleId = "default-sell-rule-v1",
+                templateId = "default-sell-template-v1",
+            ),
+        )
+
+        val result = fixture.workflow.process(
+            workflowInput("FTS: 10000\nG/S Rate: 10000\nBUY"),
+        )
+
+        assertEquals(WorkflowDisposition.INCOMPLETE, result.disposition)
+        assertTrue(result.issues.any { it.code == "CALCULATION_RULE_CONFLICT" })
+        assertTrue(result.issues.any { it.code == "TEMPLATE_CONFLICT" })
+        fixture.driver.close()
+    }
+
+    private data class WorkflowFixture(
+        val driver: JdbcSqliteDriver,
+        val repository: SqlDelightRateFlowRepository,
+        val workflow: ProcessingWorkflow,
+    )
+
+    private suspend fun workflowFixture(
+        rule: AutomationRuleDefinition,
+        sourceDefault: TransactionType? = null,
+        sourceType: ConversationType = ConversationType.GROUP,
+        destinationType: ConversationType = ConversationType.GROUP,
+        destinationActive: Boolean = true,
+    ): WorkflowFixture {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        RateFlowDatabase.Schema.create(driver)
+        val repository = SqlDelightRateFlowRepository(RateFlowDatabase(driver))
+        repository.seedDefaultConfiguration(1_700_000_000_000)
+        repository.upsertConversation(
+            MonitoredConversation("rates-team", "Rates Team", sourceType, true, sourceDefault, null),
+        )
+        repository.upsertDestinationConversation(
+            DestinationConversation("client", "Client", "Client", destinationType, destinationActive, null),
+        )
+        repository.saveAutomationRule(rule, 1_700_000_000_100)
+        return WorkflowFixture(driver, repository, ProcessingWorkflow(repository, SequenceIdGenerator()))
+    }
+
+    private fun workflowInput(
+        content: String,
+        sourceDefault: TransactionType? = null,
+        manualOverride: TransactionType? = null,
+        timestamp: Long = 1_700_000_000_500,
+    ) = WorkflowInput(
+        packageName = "com.whatsapp",
+        conversationId = "rates-team",
+        conversationDisplayName = "Rates Team",
+        content = content,
+        receivedAtEpochMillis = timestamp,
+        isDemonstration = false,
+        isManualInput = false,
+        sourceDefaultTransactionType = sourceDefault,
+        manualTransactionOverride = manualOverride,
+    )
+
     private fun automationRule(
         id: String = "automation-one",
         templateId: String = "default-buy-template-v1",
@@ -578,10 +774,15 @@ class ProcessingWorkflowTest {
         stripTokens: List<String> = emptyList(),
         minimumInputValue: FixedDecimal? = null,
         maximumInputValue: FixedDecimal? = null,
+        calculationInputField: CalculationInputField = CalculationInputField.FTS,
+        transactionIdentificationMethod: TransactionIdentificationMethod = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
+        calculationRuleId: String = "default-buy-rule-v1",
+        destinationConversationId: String? = "client",
+        isActive: Boolean = true,
     ) = AutomationRuleDefinition(
         id = id,
         name = id,
-        isActive = true,
+        isActive = isActive,
         sourceConversationId = "rates-team",
         includeKeywords = includeKeywords,
         excludeKeywords = emptyList(),
@@ -589,11 +790,11 @@ class ProcessingWorkflowTest {
         contentRegex = contentRegex,
         ftsLabels = ftsLabels,
         gsRateLabels = listOf("G/S Rate"),
-        calculationInputField = CalculationInputField.FTS,
-        transactionIdentificationMethod = TransactionIdentificationMethod.KEYWORD_THEN_SOURCE_DEFAULT,
-        calculationRuleId = "default-buy-rule-v1",
+        calculationInputField = calculationInputField,
+        transactionIdentificationMethod = transactionIdentificationMethod,
+        calculationRuleId = calculationRuleId,
         templateId = templateId,
-        destinationConversationId = "client",
+        destinationConversationId = destinationConversationId,
         priority = 100,
         version = 1,
         stripTokens = stripTokens,

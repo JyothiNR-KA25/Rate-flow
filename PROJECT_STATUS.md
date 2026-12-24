@@ -61,6 +61,8 @@ Phase 12 - Requirements implementation complete; final 0.3.6 physical destinatio
 - Disabled Android automatic force-dark rendering and kept light system-bar icon contrast explicit.
 - Allowed multiple destinations to remain active while unresolved messages enter the Approval Queue for manual destination selection.
 - Blocked approval and WhatsApp handoff until exactly one active destination is selected, with focused workflow/store regression coverage.
+- Expanded deterministic option coverage across all calculation inputs, transaction-identification methods, rounding modes, template variables, regex restrictions, routing states, backup failures, retention boundaries, and all public store actions.
+- Added nine Compose UI instrumentation tests covering onboarding and controls on every required screen.
 
 ## Concise implementation plan
 
@@ -78,9 +80,10 @@ Phase 12 - Requirements implementation complete; final 0.3.6 physical destinatio
 - Baseline tests: not available because the workspace was empty
 - Android debug build and packaging: passed
 - Desktop compile, launch, DPI-aware visual review, and resize test: passed
-- Automated desktop/common tests: 56 passed, 0 failed
-- Android JVM tests: 30 passed, 0 failed
-- Android emulator instrumentation tests: 6 passed, 0 failed
+- Automated desktop/common tests: 77 passed, 0 failed
+- Android JVM tests: 38 passed, 0 failed
+- Android emulator instrumentation tests: 15 passed, 0 failed
+- Complete automated regression matrix: 130 passed, 0 failed, 0 errors, 0 skipped
 - Android emulator UI smoke flow: passed with no fatal RateFlow runtime logs
 - Android 15 emulator instrumentation and UI smoke tests: passed
 - Android 360 × 760 dp visual review: 25 representative states passed with no clipping or overlap

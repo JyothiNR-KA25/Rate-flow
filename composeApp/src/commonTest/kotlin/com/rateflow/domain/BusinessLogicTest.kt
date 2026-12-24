@@ -11,6 +11,7 @@ import com.rateflow.domain.template.DeterministicTemplateEngine
 import com.rateflow.domain.validator.DeterministicValidator
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -158,6 +159,47 @@ class BusinessLogicTest {
     }
 
     @Test
+    fun supportsEveryConfiguredRoundingMode() {
+        val engine = DeterministicCalculationEngine()
+        val expected = mapOf(
+            "HALF_UP" to "1.01",
+            "HALF_EVEN" to "1.00",
+            "DOWN" to "1.00",
+            "UP" to "1.01",
+            "FLOOR" to "1.00",
+            "CEILING" to "1.01",
+        )
+
+        expected.forEach { (roundingMode, value) ->
+            val result = engine.calculate(
+                CalculationInputField.FTS,
+                TransactionType.BUY,
+                FixedDecimal.parse("1.005"),
+                FixedDecimal.parse("1"),
+                2,
+                roundingMode,
+                "Rounding test",
+                1,
+                false,
+            )
+            assertEquals(value, result.value.toPlainString(), roundingMode)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            engine.calculate(
+                CalculationInputField.FTS,
+                TransactionType.BUY,
+                FixedDecimal.parse("1"),
+                FixedDecimal.parse("1"),
+                2,
+                "UNSUPPORTED",
+                "Invalid rounding",
+                1,
+                false,
+            )
+        }
+    }
+
+    @Test
     fun formatsTemplateNumbersWithConfigurableGrouping() {
         val value = FixedDecimal.parse("10100.00")
 
@@ -227,6 +269,58 @@ class BusinessLogicTest {
 
         assertEquals("Today's updated BUY rate is 95.50.\n\nThank you.", rendered.content)
         assertTrue(rendered.issues.isEmpty())
+    }
+
+    @Test
+    fun rendersEverySupportedTemplateVariableForBuyAndSell() {
+        val engine = DeterministicTemplateEngine()
+        val commonValues = mapOf(
+            "fts" to "10,000",
+            "gs_rate" to "85.50",
+            "adjusted_rate" to "9,900.00",
+            "source_name" to "Mounika Reddy",
+            "date" to "2026-12-23",
+            "time" to "10:30:00",
+        )
+        val buy = engine.render(
+            MessageTemplate(
+                "all-buy",
+                "All BUY variables",
+                TransactionType.BUY,
+                "{SOURCE_NAME}|{DATE}|{TIME}|{FTS}|{GS_RATE}|{TRANSACTION_TYPE}|{ADJUSTED_RATE}|{BUY_RATE}",
+                true,
+                1,
+                false,
+            ),
+            commonValues + mapOf("transaction_type" to "BUY", "buy_rate" to "9,900.00"),
+        )
+        val sell = engine.render(
+            MessageTemplate("all-sell", "SELL variable", TransactionType.SELL, "{{SELL_RATE}}", true, 1, false),
+            mapOf("sell_rate" to "10,100.00"),
+        )
+
+        assertEquals("Mounika Reddy|2026-12-23|10:30:00|10,000|85.50|BUY|9,900.00|9,900.00", buy.content)
+        assertEquals("10,100.00", sell.content)
+        assertTrue(buy.issues.isEmpty())
+        assertTrue(sell.issues.isEmpty())
+    }
+
+    @Test
+    fun rejectsEmptyInactiveAndUnknownTemplateContent() {
+        val engine = DeterministicTemplateEngine()
+
+        assertTrue(
+            engine.validate(MessageTemplate("empty", "Empty", TransactionType.BUY, "", true, 1, false))
+                .issues.any { it.code == "EMPTY_TEMPLATE" },
+        )
+        assertTrue(
+            engine.validate(MessageTemplate("inactive", "Inactive", TransactionType.BUY, "Rate", false, 1, false))
+                .issues.any { it.code == "INACTIVE_TEMPLATE" },
+        )
+        assertTrue(
+            engine.validate(MessageTemplate("unknown", "Unknown", TransactionType.BUY, "{NOT_SUPPORTED}", true, 1, false))
+                .issues.any { it.code == "UNKNOWN_VARIABLE" },
+        )
     }
 
     @Test

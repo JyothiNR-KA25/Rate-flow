@@ -31,6 +31,25 @@ class NotificationPolicyTest {
     }
 
     @Test
+    fun supportsWhatsAppBusinessAndReportsUnsupportedOrIncompleteNotifications() {
+        val normalizer = NotificationNormalizer()
+        val business = normalizer.normalize(
+            RawNotification("com.whatsapp.w4b", "business", "Business Rates", "FTS: 1000 BUY", null, 1_000),
+        )
+        val unsupported = normalizer.normalize(
+            RawNotification("other.package", "other", null, null, null, 1_000),
+        )
+
+        assertTrue(business.isSupportedSource)
+        assertEquals("Business Rates", business.conversationDisplayName)
+        assertFalse(unsupported.isSupportedSource)
+        assertFalse(unsupported.isIdentityReliable)
+        assertTrue(unsupported.issues.any { it.code == "UNSUPPORTED_SOURCE" })
+        assertTrue(unsupported.issues.any { it.code == "AMBIGUOUS_CONVERSATION" })
+        assertTrue(unsupported.issues.any { it.code == "MISSING_CONTENT" })
+    }
+
+    @Test
     fun defaultsToIgnoringUnknownAndUnselectedConversations() {
         val allowlist = ConversationAllowlist(
             listOf(
@@ -52,5 +71,8 @@ class NotificationPolicyTest {
 
         assertEquals(first, update)
         assertFalse(first == changed)
+        assertFalse(first == NotificationFingerprint.create("com.whatsapp", "rates-team", "BUY 85.50", 1_700_000_001_123))
+        assertFalse(first == NotificationFingerprint.create("com.whatsapp.w4b", "rates-team", "BUY 85.50", 1_700_000_000_123))
+        assertFalse(first == NotificationFingerprint.create("com.whatsapp", "other-team", "BUY 85.50", 1_700_000_000_123))
     }
 }

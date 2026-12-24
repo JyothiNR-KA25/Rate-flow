@@ -62,6 +62,7 @@ kotlin {
         }
 
         androidInstrumentedTest.dependencies {
+            implementation(libs.androidx.compose.ui.test.junit4)
             implementation(libs.androidx.test.core.ktx)
             implementation(libs.androidx.test.ext.junit)
             implementation(libs.androidx.test.runner)
@@ -125,6 +126,7 @@ android {
 
 dependencies {
     debugImplementation(compose.uiTooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 sqldelight {

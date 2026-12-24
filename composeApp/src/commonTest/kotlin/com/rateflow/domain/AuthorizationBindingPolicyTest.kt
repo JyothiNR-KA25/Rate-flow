@@ -48,4 +48,16 @@ class AuthorizationBindingPolicyTest {
         assertFalse(result.isAllowed)
         assertEquals("WHATSAPP_PROFILE_MISMATCH", result.issue?.code)
     }
+
+    @Test
+    fun rejectsUnavailableDeviceAndTreatsBlankBindingsAsUnbound() {
+        val unavailable = policy.evaluate(null, "com.whatsapp", null, null)
+        val blankBindings = policy.evaluate(" android:device-01 ", "com.whatsapp", " ", " ")
+
+        assertFalse(unavailable.isAllowed)
+        assertEquals("DEVICE_ID_UNAVAILABLE", unavailable.issue?.code)
+        assertTrue(blankBindings.isAllowed)
+        assertEquals("android:device-01", blankBindings.bindings?.deviceId)
+        assertEquals("com.whatsapp", blankBindings.bindings?.whatsAppPackage)
+    }
 }

@@ -12,19 +12,20 @@ Command:
 .\gradlew.bat desktopTest --no-daemon --console=plain
 ```
 
-Result: **56 passed, 0 failed, 0 skipped**.
+Result: **77 passed, 0 failed, 0 errors, 0 skipped**.
 
-- Business logic and formatting: 16
-- Approval and sending safety: 4
-- Automation rule matching: 4
-- Authorization binding: 3
-- Notification normalization/filtering/fingerprint policy: 3
-- End-to-end processing workflow: 12
+- Business logic, all rounding modes, templates, and formatting: 18
+- Approval state machine and sending safety: 5
+- Automation rule matching and regex restrictions: 6
+- Authorization binding: 4
+- Notification normalization/filtering/fingerprint policy: 4
+- End-to-end processing workflow option matrix: 19
 - SQLDelight persistence, encryption boundary, retention, cleanup, and migration: 8
-- Encrypted backup/restore: 2
+- Encrypted backup/restore and corrupt-input rejection: 3
 - Wrong-passphrase store feedback: 1
 - Local-data reset and required-default restoration: 1
 - Unresolved-destination approval safety: 1
+- Complete RateFlowStore action workflows: 5
 - Windows platform capabilities: 1
 
 ### Android JVM target
@@ -35,13 +36,13 @@ Command:
 .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain
 ```
 
-Result: **30 passed, 0 failed, 0 skipped**.
+Result: **38 passed, 0 failed, 0 errors, 0 skipped**.
 
-- Business logic and formatting: 16
-- Approval and sending safety: 4
-- Automation rule matching: 4
-- Authorization binding: 3
-- Notification normalization/filtering/fingerprint policy: 3
+- Business logic, all rounding modes, templates, and formatting: 18
+- Approval state machine and sending safety: 5
+- Automation rule matching and regex restrictions: 6
+- Authorization binding: 4
+- Notification normalization/filtering/fingerprint policy: 4
 
 ### Android emulator instrumentation
 
@@ -53,7 +54,7 @@ Command:
 
 Environment: Pixel 5 AVD, Android 15 / API 35.
 
-Result: **6 passed, 0 failed, 0 skipped**.
+Result: **15 passed, 0 failed, 0 errors, 0 skipped**.
 
 - `MainActivity` reached the resumed lifecycle state.
 - The deterministic template pattern compiled and rendered with Android's ICU regex engine.
@@ -61,6 +62,9 @@ Result: **6 passed, 0 failed, 0 skipped**.
 - Flexible spacing, line breaks, punctuation, and common separators parsed correctly on Android's ICU regex engine.
 - The displayed About version matched Android Package Manager's installed version.
 - Android Keystore AES-GCM produced ciphertext and restored the original value.
+- Nine Compose UI tests rendered and exercised onboarding plus all eight required screens.
+- Dashboard actions, source filters/default sides, destination creation, template creation/versioning, and automation-rule editing were exercised.
+- Approval destination gating, rejection dialog, History correction confirmation, backup dialog, and permanent-delete confirmation were exercised.
 
 An ADB/UIAutomator smoke flow also passed:
 
@@ -87,25 +91,35 @@ An ADB/UIAutomator smoke flow also passed:
 - Truncated-content warning
 - Multiple G/S Rate matches
 - BUY and SELL deterministic calculations
-- Fixed-point decimal precision and half-up rounding
-- Template replacement and unresolved-variable rejection
+- FTS and G/S Rate calculation-input workflows
+- Fixed-point precision plus HALF_UP, HALF_EVEN, DOWN, UP, FLOOR, and CEILING rounding
+- Every supported BUY/SELL template variable, grouping modes, and unresolved/unknown/empty/inactive template rejection
 - Forbidden `original_message` variable
-- Approval, rejection, content-change invalidation, and invalid transitions
+- Approval, rejection, all editable-state invalidations, handoff, confirmation, legacy prepared-state confirmation, and invalid transitions
 - Audited generated-message edits, destination changes, and manual extracted-value corrections
-- Automation source/keyword/AND-OR/restricted-regex/priority/conflict routing
-- Passphrase-encrypted backup/restore and wrong-passphrase rejection
+- All four BUY/SELL identification methods, manual override, source conflict, and missing-default behavior
+- Automation source/any-source, active/inactive, keyword ANY/ALL, exclusions, all restricted-regex forms, priority/conflict, bound/unresolved destination, and min/max routing
+- Group and individual source/destination workflows
+- Passphrase-encrypted backup/restore plus short-passphrase, wrong-passphrase, malformed, corrupt-ciphertext, cancellation, and success paths
 - Persistent user-readable wrong-passphrase restore feedback
 - Existing plaintext sensitive-value migration and Android Keystore protection
 - Executable SQLDelight v1-to-current snapshot migration
 - Unapproved, incomplete, blank, original-message, and destination-missing handoff blocking
 - SQLDelight conversation/template persistence and unique notification fingerprints
-- Retention cutoff deletion
+- Retention deletion including exact cutoff preservation and configured minimum/maximum clamping
 - Complete processing pipeline persistence and approval queue creation
 - Duplicate workflow stop
 - Incomplete workflow stop before calculation
-- Destination resolution validation (single active destination required)
+- Multiple active destinations with optional rule binding, manual review selection, active-state revalidation, and approval/handoff blocking
 - Unselected WhatsApp conversation rejection
 - Windows Android-only capability handling
+- All 38 public store actions, including navigation/filtering, source/destination changes, templates/rules, every processing setting, reprocess, backup, reset, and approval lifecycle
+
+## Full option matrix result
+
+The automated matrix executed **130 checks**: 77 desktop, 38 Android JVM, and 15 Android emulator tests. All completed with zero failures, errors, or skips.
+
+The matrix covers all requirements-defined enum choices and configurable branches: BUY/SELL/unknown/ambiguous, FTS/G/S input, keyword/source-default/keyword-then-source/manual identification, ANY/ALL keywords, group/individual conversations, active/inactive rules and destinations, bound/manual destination routing, every available rounding mode, precision and grouping settings, extraction labels/tokens/bounds, template variables, approval states, retention boundaries, authorization mismatches, backup failures, and all eight required screens.
 
 ## Build and packaging verification
 

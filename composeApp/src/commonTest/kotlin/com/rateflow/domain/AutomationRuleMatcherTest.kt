@@ -76,6 +76,37 @@ class AutomationRuleMatcherTest {
         assertTrue(result.issues.any { it.code == "AUTOMATION_RULE_REGEX_INVALID" })
     }
 
+    @Test
+    fun coversAnyAllInactiveSourceAndFallbackMatching() {
+        val any = rule(id = "any", includeKeywords = listOf("BUY", "URGENT"), keywordMatchMode = KeywordMatchMode.ANY)
+        val all = rule(id = "all", includeKeywords = listOf("BUY", "URGENT"), keywordMatchMode = KeywordMatchMode.ALL)
+        val inactive = rule(id = "inactive", isActive = false, priority = 100)
+        val otherSource = rule(id = "other-source", sourceConversationId = "source-two", priority = 100)
+        val fallback = rule(id = "fallback", sourceConversationId = null, priority = 0)
+
+        assertEquals("any", matcher.select(listOf(any), "source-one", "BUY rate").selectedRule?.id)
+        assertNull(matcher.select(listOf(all), "source-one", "BUY rate").selectedRule)
+        assertEquals("all", matcher.select(listOf(all), "source-one", "urgent BUY rate").selectedRule?.id)
+        assertNull(matcher.select(listOf(inactive), "source-one", "BUY rate").selectedRule)
+        assertEquals("fallback", matcher.select(listOf(otherSource, fallback), "source-one", "BUY rate").selectedRule?.id)
+    }
+
+    @Test
+    fun rejectsEveryRestrictedRegexFormAndLength() {
+        val unsafePatterns = listOf(
+            "(?=BUY)",
+            "(BUY)\\1",
+            "(a+)+$",
+            "[",
+            "a".repeat(257),
+        )
+
+        unsafePatterns.forEach { pattern ->
+            assertTrue(matcher.validateRegex(pattern)?.code == "AUTOMATION_RULE_REGEX_INVALID", pattern)
+        }
+        assertNull(matcher.validateRegex("FTS\\s*:\\s*[0-9,]+"))
+    }
+
     private fun rule(
         id: String = "rule-one",
         priority: Int = 1,
@@ -84,11 +115,13 @@ class AutomationRuleMatcherTest {
         keywordMatchMode: KeywordMatchMode = KeywordMatchMode.ANY,
         contentRegex: String? = null,
         templateId: String = "template-one",
+        isActive: Boolean = true,
+        sourceConversationId: String? = "source-one",
     ) = AutomationRuleDefinition(
         id = id,
         name = id,
-        isActive = true,
-        sourceConversationId = "source-one",
+        isActive = isActive,
+        sourceConversationId = sourceConversationId,
         includeKeywords = includeKeywords,
         excludeKeywords = excludeKeywords,
         keywordMatchMode = keywordMatchMode,
